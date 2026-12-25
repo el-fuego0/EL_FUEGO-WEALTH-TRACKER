@@ -172,3 +172,37 @@ select.app-select-native{position:absolute!important;width:1px!important;height:
 /* v7 report navigation and detailed income/savings views */
 .report-tabs{display:flex;gap:6px;padding:5px;background:var(--raised);border:1px solid var(--line);border-radius:14px;margin:0 0 16px;overflow-x:auto}.report-tab{flex:1;min-width:76px;min-height:38px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:10px;font-weight:800;white-space:nowrap}.report-tab.active{background:var(--surface);color:var(--green);box-shadow:0 2px 9px rgba(0,0,0,.08)}[data-report-section][hidden]{display:none!important}.income-analysis-panel,.savings-analysis-panel{margin-bottom:16px}.income-analysis-panel .expense-category-row,.savings-analysis-panel .expense-category-row{padding:13px 0}
 @media(max-width:520px){.report-tabs{gap:3px;padding:4px}.report-tab{min-width:0;min-height:36px;padding:0 8px;font-size:9px}}
+
+/* v8 finishing pass: consistent report cards, metric alignment and purchase drill-down */
+.report-metric{display:grid;grid-template-rows:minmax(16px,auto) minmax(28px,auto) minmax(15px,auto);align-content:start;gap:0;min-width:0;min-height:112px;padding:17px 18px;text-align:left;overflow:hidden}
+.report-metric>span{display:block;min-height:16px;line-height:1.35;font-size:10px;font-weight:750;letter-spacing:.01em}
+.report-metric>strong{display:flex;align-items:center;min-height:28px;margin:7px 0 4px;font-size:clamp(16px,1.55vw,21px);line-height:1.15;letter-spacing:-.035em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.report-metric>small{display:block;min-height:15px;line-height:1.35;font-size:9px}
+.income-analysis-panel,.savings-analysis-panel{padding:22px;margin:14px 0 16px;min-width:0}
+.income-analysis-panel .section-top,.savings-analysis-panel .section-top{align-items:flex-start}
+.income-analysis-panel .expense-analysis-summary>div,.savings-analysis-panel .expense-analysis-summary>div{min-height:78px;align-content:center}
+.report-metrics>.report-metric{height:100%}
+.expense-item-rollup-wrap{padding:10px 0 12px;border-bottom:1px solid var(--line);display:grid;gap:0}
+.expense-item-rollup-heading,.expense-ledger-detail-heading{font-size:8px;letter-spacing:.1em;text-transform:uppercase;color:var(--quiet);font-weight:850;padding:3px 0 7px}
+.expense-item-rollup{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.expense-item-rollup:last-child{border-bottom:0}
+.expense-item-rollup>span{font-size:9px;font-weight:700;overflow-wrap:anywhere;min-width:0}
+.expense-item-rollup>strong{font-size:9px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.expense-item-rollup>small{font-size:8px;color:var(--quiet);white-space:nowrap}
+.expense-ledger-detail-heading{padding:11px 0 3px}
+.goal-card-actions button[data-withdraw-goal]{border-color:color-mix(in srgb,var(--red) 22%,var(--line));color:var(--red);background:color-mix(in srgb,var(--red) 6%,var(--surface))}
+.report-metric,.expense-analysis-summary>div,.expense-category-row,.expense-ledger-row,.expense-item-rollup{font-variant-numeric:tabular-nums}
+.icon-svg,.nav-icon,.nav-icon svg,.quick-icon,.quick-icon svg,.tx-icon,.tx-icon svg,.metric-icon,.metric-icon svg,.goal-card-icon,.goal-card-icon svg,.bucket-icon,.bucket-icon svg,.mobile-nav-item>span,.mobile-nav-item svg,.mobile-add,.mobile-add svg,.settings-trigger,.settings-trigger svg,.close-button,.close-button svg{display:grid;place-items:center;align-content:center;justify-content:center;vertical-align:middle}
+.icon-svg,.nav-icon svg,.quick-icon svg,.tx-icon svg,.metric-icon svg,.goal-card-icon svg,.bucket-icon svg,.mobile-nav-item svg,.mobile-add svg,.settings-trigger svg,.close-button svg{display:block;flex:none}
+.field#foodSubtypeField{min-width:0}
+@media(max-width:850px){.report-metric{min-height:100px;padding:13px 12px}.report-metric>span{font-size:9px}.report-metric>strong{font-size:clamp(13px,3.8vw,17px);min-height:25px}.report-metric>small{font-size:8px}.income-analysis-panel,.savings-analysis-panel{padding:16px;margin-top:12px}}
+@media(max-width:520px){.report-metric{min-height:96px;padding:12px 10px;grid-template-rows:minmax(15px,auto) minmax(25px,auto) minmax(14px,auto)}.report-metric>span{font-size:8.5px;line-height:1.25}.report-metric>strong{font-size:clamp(12px,3.65vw,15px);letter-spacing:-.045em;margin:6px 0 3px}.report-metric>small{font-size:7.5px}.income-analysis-panel .expense-analysis-summary,.savings-analysis-panel .expense-analysis-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.income-analysis-panel .expense-analysis-summary>div,.savings-analysis-panel .expense-analysis-summary>div{padding:10px 8px;min-height:72px}.expense-item-rollup{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}.expense-item-rollup>small{grid-column:1/-1}.goal-card-actions{gap:5px}.goal-card-actions button{min-height:31px}}
+
+/* Mobile transaction dialogs remain centred for consistent, deliberate placement. */
+@media(max-width:850px){
+  .modal-backdrop{align-items:center;justify-content:center;padding:16px}
+  .entry-sheet{width:min(540px,100%);max-width:540px;max-height:calc(100dvh - 32px);border-radius:24px;padding:18px 20px 22px;transform:translate3d(0,12px,0) scale(.985);opacity:.6}
+  .modal-backdrop.open .entry-sheet{transform:translate3d(0,0,0) scale(1);opacity:1}
+  .entry-sheet .sheet-handle{display:none}
+}
+@media(max-width:520px){.entry-sheet{padding:18px 16px;max-height:calc(100dvh - 28px)}}

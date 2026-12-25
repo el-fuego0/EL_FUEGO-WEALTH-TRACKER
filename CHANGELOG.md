@@ -57,3 +57,16 @@
 - Added report navigation for Overview, Expenses, Income, and Savings.
 - Added income source classification for salary, tips/gifts, professional fees and other receipts.
 - Added detailed income and savings reports with optional CSV export.
+
+
+## v8 — final UX and financial detail pass
+- Reworked Insights metric cards and income/savings panels with consistent padding, fixed text rows, tabular amounts and responsive alignment.
+- Standardised icon wrapper geometry and centred SVG artwork across navigation, actions, cards and controls.
+- Kept transaction dialogs centrally aligned on mobile rather than presenting them as bottom sheets.
+- Added transport purposes: transport to work, transport to market, other outings and other transport.
+- Kept the existing cumulative Food entry workflow unchanged: enter Eat outside, Cooked at home and/or Bought food/groceries amounts together; each type remains separately reportable.
+- Removed separate Health and Medication & pharmacy categories; existing records and limits are consolidated under Personal care without deleting transaction history.
+- Added purchase roll-ups inside each expandable expense category, showing cumulative item/purpose totals and individual dated transactions. Household descriptions such as fuel, detergent and tyres now appear in these analytics.
+- Clarified bulk/monthly stock-up marking for non-daily purchases.
+- Added withdrawals from funded capital goals as well as savings buckets. Withdrawals return money to available balance, reduce the destination balance, and appear in savings reports; deleting a withdrawal reverses the balance change.
+- Advanced service-worker cache to v8.

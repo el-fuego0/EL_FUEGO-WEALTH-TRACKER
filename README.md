@@ -1,4 +1,4 @@
-# EL_FUEGO Wealth Tracker — Refinement v3.0
+# EL_FUEGO Wealth Tracker — Refinement v8
 
 A mobile-first, local-first personal finance and capital-goals PWA designed around Nigerian day-to-day finances. The redesign adds a premium forest-dark flagship theme and a warm light theme while retaining the existing finance model and browser storage.
 
@@ -23,7 +23,7 @@ Use HTTPS for service-worker and installable PWA support. Google Fonts (Manrope)
 
 - Available balance, monthly cash flow, recent activity and category spending breakdown.
 - Income: salary, overtime (hours × configured hourly rate), allowances, realized prop-firm payouts and other income.
-- Expenses: transport, food (Eat outside / Cooked at home), airtime & data, household & groceries, health, personal care, bills and miscellaneous. Household stock-ups can be marked separately.
+- Expenses: transport (work, market and other outings), food (Eat outside / Cooked at home / Bought food & groceries), airtime & data, household & groceries, personal care, bills and miscellaneous. Bulk/monthly stock-ups can be marked separately. Existing Health and Medication & pharmacy records are consolidated under Personal care.
 - Savings buckets and goal funding are transfers, not expenses.
 - Goal purchases reduce funded goal money first; only an unfunded remainder reduces available balance. The purchase is counted once in actual spending.
 - Searchable activity, period-based reports, JSON backup/restore and CSV export.
@@ -91,3 +91,14 @@ The mobile navigation is a fixed five-column layout to keep the add button centr
 - Income entries have explicit types including Salary, Overtime, Allowance, Professional fee, Tips / gifts, Prop-firm payout, and Other income, plus an optional description.
 - Income and savings reports can be viewed before optionally exporting CSV.
 - Savings reporting shows allocations, withdrawals, goal-funded purchases, and current held balances.
+
+
+## Refinement v8 notes
+
+- Insights has consistent responsive metric cards and detailed expandable expense categories. Each category includes a cumulative item/purpose roll-up and individual transaction history for the selected period.
+- Household purchase descriptions (for example fuel, detergent or tyres) are included in expense analytics. For best item-level reporting, enter a clear description for each purchase record.
+- Transport can be classified as work commute, market transport, other outings or other transport.
+- Food entry remains cumulative: enter one or more of Eat outside, Cooked at home and Bought food/groceries in the same form; the app records each amount separately for reporting.
+- Bulk/monthly stock-up is a flag on an expense, not a separate category. Use it for salary-day foodstuff, groceries and household supplies.
+- Funds can be withdrawn from both savings buckets and capital goals. The withdrawal is a transfer back to available balance, not an expense.
+- Separate Health and Medication & pharmacy categories are removed; their existing transactions and spending limits are merged into Personal care during state normalisation.

@@ -17,8 +17,6 @@ const CATEGORIES = [
   {name:'Food',icon:'◒',color:'#d69b65'},
   {name:'Airtime & data',icon:'⌁',color:'#8b86b5'},
   {name:'Household & groceries',icon:'⌂',color:'#6e9b79'},
-  {name:'Health',icon:'✚',color:'#cb817a'},
-  {name:'Medication & pharmacy',icon:'✚',color:'#cb817a'},
   {name:'Personal care',icon:'✧',color:'#bd8aa9'},
   {name:'Bills',icon:'▤',color:'#8193a3'},
   {name:'Miscellaneous',icon:'•••',color:'#9a9e91'}
@@ -80,11 +78,16 @@ function normaliseState(value){
   const base=freshState();
   const s={...base,...value};
   s.profile={...base.profile,...(value.profile||{})};
-  s.transactions=Array.isArray(value.transactions)?value.transactions.filter(t=>t&&typeof t==='object'&&Number(t.amount)>=0):[];
-  s.customCategories=Array.isArray(value.customCategories)?value.customCategories.filter(c=>c&&typeof c.name==='string').map(c=>({name:c.name.slice(0,35),icon:'◇',color:'#9a9e91'})):[];
+  s.transactions=Array.isArray(value.transactions)?value.transactions.filter(t=>t&&typeof t==='object'&&Number(t.amount)>=0).map(t=>{
+    const legacyCategory=String(t.category||'');
+    if(['Medication & pharmacy','Health'].includes(legacyCategory))return {...t,category:'Personal care'};
+    return t;
+  }):[];
+  s.customCategories=Array.isArray(value.customCategories)?value.customCategories.filter(c=>c&&typeof c.name==='string'&&!['Medication & pharmacy','Health'].includes(c.name)).map(c=>({name:c.name.slice(0,35),icon:'◇',color:'#9a9e91'})):[];
   s.goals=Array.isArray(value.goals)?value.goals.map(g=>({...g,funded:Math.max(0,safeNumber(g.funded)),target:Math.max(0,safeNumber(g.target))})):base.goals;
   s.savingsBuckets=Array.isArray(value.savingsBuckets)?value.savingsBuckets.map(b=>({...b,balance:Math.max(0,safeNumber(b.balance))})):base.savingsBuckets;
   s.spendingLimits=value.spendingLimits&&typeof value.spendingLimits==='object'?Object.fromEntries(Object.entries(value.spendingLimits).map(([k,v])=>[k,Math.max(0,safeNumber(v))]).filter(([,v])=>v>0)):{};
+  for(const legacy of ['Medication & pharmacy','Health']){if(s.spendingLimits[legacy]){s.spendingLimits['Personal care']=(s.spendingLimits['Personal care']||0)+s.spendingLimits[legacy];delete s.spendingLimits[legacy];}}
   s.lastBackupAt=value.lastBackupAt||null;s.backupReminderSnoozedUntil=value.backupReminderSnoozedUntil||null;
   s.openingBalance=Math.max(0,safeNumber(value.openingBalance));
   return s;
@@ -157,7 +160,7 @@ function titleFor(t){
   if(t.kind==='allocate')return `Saved to ${t.destinationName||'savings'}`;
   if(t.kind==='withdraw')return `Withdrawal from ${t.destinationName||'savings'}`;
   if(t.kind==='goalPurchase')return `${t.goalName||'Goal'} purchase`;
-  if(t.category==='Food'&&t.subcategory)return t.description?`${t.subcategory} · ${t.description}`:t.subcategory;
+  if(['Food','Transport'].includes(t.category)&&t.subcategory)return t.description?`${t.subcategory} · ${t.description}`:t.subcategory;
   return t.description||t.category||'Expense';
 }
 function subtitleFor(t){
@@ -245,7 +248,7 @@ function renderGoals(){
   const active=state.goals.filter(g=>!g.archived);const total=active.reduce((a,g)=>a+g.funded,0);const target=active.reduce((a,g)=>a+g.target,0);const coreTarget=active.filter(g=>!g.optional).reduce((a,g)=>a+g.target,0);const bucketTotal=state.savingsBuckets.reduce((a,b)=>a+b.balance,0);
   $('#goalPlanCaption').innerHTML=`Main projects <strong>${money(coreTarget,true)}</strong> · Including minor projects <strong>${money(target,true)}</strong>`;
   $('#goalTotalFunded').textContent=money(total,true);$('#bucketTotal').textContent=money(bucketTotal,true);$('#goalProgressOverall').textContent=`${target?Math.round(total/target*100):0}%`;$('#goalProgressCaption').textContent=`${active.length} active ${active.length===1?'goal':'goals'}`;
-  $('#goalCards').innerHTML=active.map(g=>{const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<article class="goal-card"><div class="goal-card-header"><span class="goal-card-icon">${svgIcon(goalIconKey(g.name))}</span>${g.optional?'<span class="optional-tag">Minor project</span>':'<span class="optional-tag">Main project</span>'}</div><h3>${escapeHtml(g.name)}</h3><span class="goal-target">Target · ${money(g.target)}</span><div class="goal-numbers"><strong>${money(g.funded,true)}</strong><span>${Math.round(pct)}% funded</span></div><div class="progress-track"><div class="progress-fill" style="--fill:${pct/100}"></div></div><div class="goal-card-footer"><span>${money(Math.max(0,g.target-g.funded),true)} remaining</span><div class="goal-card-actions"><button data-edit-goal="${escapeHtml(g.id)}">Edit</button><button data-delete-goal="${escapeHtml(g.id)}">Delete</button><button data-fund-goal="${escapeHtml(g.id)}">＋ Add funds</button></div></div></article>`;}).join('')||'<div class="legend-empty">No active goals. Add one when you are ready.</div>';
+  $('#goalCards').innerHTML=active.map(g=>{const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<article class="goal-card"><div class="goal-card-header"><span class="goal-card-icon">${svgIcon(goalIconKey(g.name))}</span>${g.optional?'<span class="optional-tag">Minor project</span>':'<span class="optional-tag">Main project</span>'}</div><h3>${escapeHtml(g.name)}</h3><span class="goal-target">Target · ${money(g.target)}</span><div class="goal-numbers"><strong>${money(g.funded,true)}</strong><span>${Math.round(pct)}% funded</span></div><div class="progress-track"><div class="progress-fill" style="--fill:${pct/100}"></div></div><div class="goal-card-footer"><span>${money(Math.max(0,g.target-g.funded),true)} remaining</span><div class="goal-card-actions"><button data-edit-goal="${escapeHtml(g.id)}">Edit</button><button data-delete-goal="${escapeHtml(g.id)}">Delete</button><button data-fund-goal="${escapeHtml(g.id)}">＋ Add funds</button>${g.funded>0?`<button data-withdraw-goal="${escapeHtml(g.id)}">Withdraw</button>`:``}</div></div></article>`;}).join('')||'<div class="legend-empty">No active goals. Add one when you are ready.</div>';
   $('#savingsBuckets').innerHTML=state.savingsBuckets.map(b=>`<div class="bucket-row"><span class="bucket-icon">${svgIcon('wallet')}</span><div class="bucket-copy"><strong>${escapeHtml(b.name)}</strong><small>Savings balance</small></div><strong>${money(b.balance)}</strong><button data-withdraw="${escapeHtml(b.id)}">Withdraw</button></div>`).join('')||'<div class="legend-empty">No savings buckets yet.</div>';
 }
 function dateString(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;}
@@ -312,8 +315,10 @@ function renderExpenseAnalysis(list,range){
   }).join('')||'<div class="legend-empty">No expenses recorded in this period.</div>';
   $('#expenseLedgerCount').textContent=`${totalCount} ${totalCount===1?'purchase':'purchases'}`;
   $('#expenseLedger').innerHTML=entries.map(entry=>{
-    const rows=[...entry.items].sort((a,b)=>dateKey(b.date)-dateKey(a.date)).map(t=>`<div class="expense-ledger-row"><div><strong>${escapeHtml(titleFor(t))}</strong><small>${formatDate(t.date)}${t.note?` · ${escapeHtml(t.note)}`:''}</small></div><strong>${money(t.amount,true)}</strong></div>`).join('');
-    return `<details class="expense-ledger-group"><summary><span>${escapeHtml(entry.name)}</span><strong>${money(entry.total,true)}</strong><small>${entry.items.length} ${entry.items.length===1?'record':'records'}</small><span class="ledger-chevron">⌄</span></summary><div class="expense-ledger-items">${rows}</div></details>`;
+    const itemGroups={};entry.items.forEach(t=>{const preferred=t.category==='Transport'||t.category==='Food'?t.subcategory:(t.description||t.subcategory);const key=String(preferred||t.description||'Unspecified purchase').trim()||'Unspecified purchase';(itemGroups[key]??=[]).push(t);});
+    const itemRollup=Object.entries(itemGroups).map(([name,items])=>`<div class="expense-item-rollup"><span>${escapeHtml(name)}</span><strong>${money(spentTotal(items),true)}</strong><small>${items.length} ${items.length===1?'purchase':'purchases'}</small></div>`).join('');
+    const rows=[...entry.items].sort((a,b)=>dateKey(b.date)-dateKey(a.date)).map(t=>`<div class="expense-ledger-row"><div><strong>${escapeHtml(titleFor(t))}</strong><small>${formatDate(t.date)}${t.isStockUp?' · Bulk / stock-up':''}${t.note?` · ${escapeHtml(t.note)}`:''}</small></div><strong>${money(t.amount,true)}</strong></div>`).join('');
+    return `<details class="expense-ledger-group"><summary><span>${escapeHtml(entry.name)}</span><strong>${money(entry.total,true)}</strong><small>${entry.items.length} ${entry.items.length===1?'record':'records'}</small><span class="ledger-chevron">⌄</span></summary><div class="expense-ledger-items"><div class="expense-item-rollup-wrap"><div class="expense-item-rollup-heading">Purchase breakdown</div>${itemRollup}</div><div class="expense-ledger-detail-heading">Individual transactions</div>${rows}</div></details>`;
   }).join('')||'<div class="legend-empty">No purchase details for this period.</div>';
 }
 function renderIncomeAnalysis(list){
@@ -422,7 +427,7 @@ function selectOptions(items,selected){return items.map(v=>`<option value="${esc
 function renderEntryFields(preset={}){
   const balances=getBalances();let html='';
   if(entryMode==='expense'){
-    html=`<div class="field-grid">${field('Amount',`<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required value="${preset.amount||''}">`)}${field('Date',`<input name="date" type="date" value="${preset.date||localDate()}" required>`)}</div><div class="field-grid">${field('Category',`<select name="category" id="expenseCategory">${selectOptions(allCategories().map(c=>c.name),preset.category||'Transport')}</select>`)}${field('Food type',`<select name="subcategory" id="foodSubtype"><option value="Eat outside">Eat outside</option><option value="Cooked at home">Cooked at home</option><option value="Bought food / groceries">Bought food / groceries</option></select>`)}</div><div class="food-breakdown field-grid" id="foodBreakdown"><div class="field"><label>Eat outside</label><input name="foodOutside" id="foodOutside" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><div class="field"><label>Cooked at home</label><input name="foodHome" id="foodHome" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><div class="field full"><label>Bought food / groceries</label><input name="foodBought" id="foodBought" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><p class="field-help full" id="foodTotalLabel">Combined food total: ₦0</p></div><label class="check-field"><input name="isStockUp" type="checkbox"> Mark as household / stock-up purchase</label>${field('Description (optional)',`<input name="description" maxlength="70" placeholder="What did you buy?">`,'full')}${field('Note (optional)',`<input name="note" maxlength="120" placeholder="Add a short note">`,'full')}<p class="field-help">Record what you spent. No need to choose which account or pool the money came from.</p>`;
+    html=`<div class="field-grid">${field('Amount',`<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required value="${preset.amount||''}">`)}${field('Date',`<input name="date" type="date" value="${preset.date||localDate()}" required>`)}</div><div class="field-grid">${field('Category',`<select name="category" id="expenseCategory">${selectOptions(allCategories().map(c=>c.name),preset.category||'Transport')}</select>`)}${field('Transport purpose',`<select name="transportSubtype" id="transportSubtype"><option value="Transport to work">Transport to work</option><option value="Transport to market">Transport to market</option><option value="Other outings">Other outings</option><option value="Other transport">Other transport</option></select>`)}</div><div class="field" id="foodSubtypeField"><label>Food type</label><select name="subcategory" id="foodSubtype"><option value="Eat outside">Eat outside</option><option value="Cooked at home">Cooked at home</option><option value="Bought food / groceries">Bought food / groceries</option></select></div><div class="food-breakdown field-grid" id="foodBreakdown"><div class="field"><label>Eat outside</label><input name="foodOutside" id="foodOutside" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><div class="field"><label>Cooked at home</label><input name="foodHome" id="foodHome" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><div class="field full"><label>Bought food / groceries</label><input name="foodBought" id="foodBought" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><p class="field-help full" id="foodTotalLabel">Combined food total: ₦0</p></div><label class="check-field"><input name="isStockUp" type="checkbox"> Mark as bulk / monthly stock-up</label>${field('Description (optional)',`<input name="description" maxlength="70" placeholder="e.g. detergent, fuel, tyre, bread">`,'full')}${field('Note (optional)',`<input name="note" maxlength="120" placeholder="Add a short note">`,'full')}<p class="field-help">For detailed reports, add a clear item or purpose in the description (for example, fuel, detergent, tyre or transport to work). Record what you spent. No need to choose which account or pool the money came from.</p>`;
   }else if(entryMode==='income'){
     html=`<div class="field-grid">${field('Amount received',`<input name="amount" id="incomeAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 300000" required>`) }${field('Date received',`<input name="date" type="date" value="${localDate()}" required>`)}</div><div class="field-grid">${field('Income type',`<select name="source" id="incomeSource"><option>Salary</option><option>Overtime</option><option>Allowance</option><option>Professional fee</option><option>Tips / gifts</option><option>Prop-firm payout</option><option>Other income</option></select>`)}${field('Description (optional)',`<input name="sourceDetail" id="incomeSourceDetail" maxlength="70" placeholder="e.g. customer tip, consultation fee">`)}</div>${field('Note (optional)',`<input name="note" maxlength="120" placeholder="e.g. December salary">`,'full')}<p class="field-help">Record salary, tips, professional fees, allowances or any other money received. Income source is for reporting only; it does not restrict how you use the money.</p>`;
   }else{
@@ -432,8 +437,8 @@ function renderEntryFields(preset={}){
   const title={expense:'Add expense',income:'Add income',allocate:'Move money to savings'};
   $('#modalTitle').textContent=title[entryMode];$('#modalEyebrow').textContent=entryMode==='allocate'?'SAVINGS TRANSFER':entryMode==='income'?'MONEY RECEIVED':'PURCHASE / SPENDING';$('#submitEntry').textContent=entryMode==='expense'?'Save expense':entryMode==='income'?'Save income':'Move money';
   if(entryMode==='expense'){
-    const cat=$('#expenseCategory');const food=$('#foodSubtype');
-    const sync=()=>{const isFood=cat.value==='Food';food.closest('.field').style.display='none';$('#foodBreakdown').style.display=isFood?'grid':'none';const amountField=$('#entryFields input[name="amount"]');amountField.readOnly=isFood;amountField.placeholder=isFood?'Calculated from food entries':'0.00';if(!isFood){amountField.value='';}};
+    const cat=$('#expenseCategory');const food=$('#foodSubtype');const transport=$('#transportSubtype');
+    const sync=()=>{const isFood=cat.value==='Food',isTransport=cat.value==='Transport';$('#foodSubtypeField').style.display=isFood?'grid':'none';transport.closest('.field').style.display=isTransport?'grid':'none';$('#foodBreakdown').style.display=isFood?'grid':'none';const amountField=$('#entryFields input[name="amount"]');amountField.readOnly=isFood;amountField.placeholder=isFood?'Calculated from food entries':'0.00';if(isFood)updateFoodTotal();else amountField.value='';const desc=$('#entryFields input[name="description"]');desc.placeholder=isTransport?'e.g. commute, bus fare, ride to market':cat.value==='Household & groceries'?'e.g. detergent, fuel, tyre, foodstuff':'e.g. item or purchase details';};
     const updateFoodTotal=()=>{const total=['foodOutside','foodHome','foodBought'].reduce((sum,id)=>sum+safeNumber($('#'+id).value),0);$('#entryFields input[name="amount"]').value=total?total.toFixed(2):'';$('#foodTotalLabel').textContent=`Combined food total: ${money(total)}`;};
     ['foodOutside','foodHome','foodBought'].forEach(id=>$('#'+id).addEventListener('input',updateFoodTotal));cat.addEventListener('change',sync);sync();
   }
@@ -450,7 +455,7 @@ async function submitEntry(event){
     const category=String(fd.get('category')||'Miscellaneous');const foodParts=category==='Food'?[['Eat outside',safeNumber(fd.get('foodOutside'))],['Cooked at home',safeNumber(fd.get('foodHome'))],['Bought food / groceries',safeNumber(fd.get('foodBought'))]].filter(x=>x[1]>0):[[String(fd.get('subcategory')||''),amount]];const expenseTotal=category==='Food'?foodParts.reduce((sum,x)=>sum+x[1],0):amount;
     if(!(expenseTotal>0))error='Enter at least one amount greater than zero.';
     if(error){$('#formError').textContent=error;return;}
-    for(const [subcategory,partAmount] of foodParts){const common={amount:partAmount,category,subcategory:category==='Food'?subcategory:'',description:String(fd.get('description')||'').trim(),note,date,isStockUp:fd.get('isStockUp')==='on'};addTransaction({kind:'expense',...common});}
+    for(const [subcategory,partAmount] of foodParts){const detail=category==='Food'?subcategory:category==='Transport'?String(fd.get('transportSubtype')||'Other transport'):'';const common={amount:partAmount,category,subcategory:detail,description:String(fd.get('description')||'').trim(),note,date,isStockUp:fd.get('isStockUp')==='on'};addTransaction({kind:'expense',...common});}
   }else if(entryMode==='income'){
     if(!(amount>0))error='Enter the amount received.';
     if(error){$('#formError').textContent=error;return;}
@@ -472,7 +477,7 @@ async function deleteTransaction(id){
     const created=Date.parse(t.createdAt||0);
     const laterUse=state.transactions.some(x=>x.id!==id&&Date.parse(x.createdAt||0)>created&&(
       (t.destinationType==='bucket'&&x.kind==='withdraw'&&x.destinationId===t.destinationId)||
-      (t.destinationType==='goal'&&x.kind==='goalPurchase'&&x.goalId===t.destinationId)
+      (t.destinationType==='goal'&&((x.kind==='goalPurchase'&&x.goalId===t.destinationId)||(x.kind==='withdraw'&&x.destinationType==='goal'&&x.destinationId===t.destinationId)))
     ));
     if(laterUse){showToast('Delete the later withdrawal or goal purchase first; this transfer has already been used.');return;}
   }
@@ -481,7 +486,7 @@ async function deleteTransaction(id){
     const obj=t.destinationType==='bucket'?state.savingsBuckets.find(x=>x.id===t.destinationId):state.goals.find(x=>x.id===t.destinationId);
     if(obj){const key=t.destinationType==='bucket'?'balance':'funded';obj[key]=Math.max(0,obj[key]-t.amount);}
   }else if(t.kind==='withdraw'){
-    const obj=state.savingsBuckets.find(x=>x.id===t.destinationId);if(obj)obj.balance+=t.amount;
+    if(t.destinationType==='goal'){const obj=state.goals.find(x=>x.id===t.destinationId);if(obj)obj.funded+=t.amount;}else{const obj=state.savingsBuckets.find(x=>x.id===t.destinationId);if(obj)obj.balance+=t.amount;}
   }else if(t.kind==='goalPurchase'){
     const obj=state.goals.find(x=>x.id===t.goalId);if(obj)obj.funded+=safeNumber(t.fundedPart);
   }
@@ -491,8 +496,15 @@ async function withdrawBucket(id){
   const bucket=state.savingsBuckets.find(x=>x.id===id);if(!bucket||bucket.balance<=0){showToast('There is no money in this bucket to withdraw.');return;}
   const raw=await appPrompt(`Amount to withdraw from ${bucket.name} (${money(bucket.balance)} available):`,String(bucket.balance),'Withdraw savings','number');if(raw===null)return;const amount=safeNumber(raw);
   if(!(amount>0)||amount>bucket.balance){showToast('Enter a valid amount within the bucket balance.');return;}
-  bucket.balance-=amount;addTransaction({kind:'withdraw',amount,destinationId:id,destinationName:bucket.name,date:localDate(),note:'Transferred back to available balance'});await persist();render();showToast('Withdrawal recorded.');
+  bucket.balance-=amount;addTransaction({kind:'withdraw',amount,destinationType:'bucket',destinationId:id,destinationName:bucket.name,date:localDate(),note:'Transferred back to available balance'});await persist();render();showToast('Withdrawal recorded.');
 }
+async function withdrawGoal(id){
+  const goal=state.goals.find(g=>g.id===id);if(!goal||safeNumber(goal.funded)<=0){showToast('There is no money in this project to withdraw.');return;}
+  const raw=await appPrompt(`Amount to withdraw from ${goal.name} (${money(goal.funded)} available):`,String(goal.funded),'Withdraw project funds','number');if(raw===null)return;const amount=safeNumber(raw);
+  if(!(amount>0)||amount>goal.funded){showToast('Enter a valid amount within the project balance.');return;}
+  goal.funded-=amount;addTransaction({kind:'withdraw',amount,destinationType:'goal',destinationId:id,destinationName:goal.name,date:localDate(),note:'Withdrawn from project to available balance'});await persist();render();showToast('Project withdrawal recorded.');
+}
+
 async function addGoal(){
   const name=await appPrompt('What are you saving for?','','New project');if(!name?.trim())return;const raw=await appPrompt('Target amount (numbers only):','','Project target','number');if(raw===null)return;const target=safeNumber(raw);if(!(target>0)){showToast('Enter a valid target amount.');return;}
   const minor=await appDialog({title:'Project priority',message:'Choose how this project should be grouped.',confirmText:'Minor project',cancelText:'Main project'});
@@ -519,8 +531,8 @@ function exportCsv(){const headers=['Date','Type','Description','Category','Sour
 function exportExpenseReportCsv(){
   const range=reportRange();if(!range.valid){showToast('Choose a valid date range first.');return;}
   const expenses=expenseTransactions(reportTransactions());
-  const headers=['Date','Category','Item / description','Food type','Amount','Note'];
-  const rows=[...expenses].sort((a,b)=>dateKey(a.date)-dateKey(b.date)).map(t=>[t.date,t.category||'Miscellaneous',t.description||titleFor(t),t.subcategory||'',t.amount,t.note||'']);
+  const headers=['Date','Category','Item / description','Purpose / food type','Amount','Bulk / stock-up','Note'];
+  const rows=[...expenses].sort((a,b)=>dateKey(a.date)-dateKey(b.date)).map(t=>[t.date,t.category||'Miscellaneous',t.description||titleFor(t),t.subcategory||'',t.amount,t.isStockUp?'Yes':'No',t.note||'']);
   const csv=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');
   exportFile(`el-fuego-expense-report-${range.start}-to-${range.end}.csv`,`\uFEFF${csv}`,'text/csv;charset=utf-8');
   showToast('Detailed expense report downloaded.');
@@ -559,6 +571,7 @@ document.addEventListener('click',async event=>{
   const deleteGoalButton=event.target.closest('[data-delete-goal]');if(deleteGoalButton){await deleteGoal(deleteGoalButton.dataset.deleteGoal);return;}
   const fundButton=event.target.closest('[data-fund-goal]');if(fundButton){openEntry('allocate',{destinationType:'goal',destinationId:fundButton.dataset.fundGoal});$('#destinationType').value='goal';$('#destinationType').dispatchEvent(new Event('change'));$('#destinationId').value=fundButton.dataset.fundGoal;return;}
   const withdrawButton=event.target.closest('[data-withdraw]');if(withdrawButton){await withdrawBucket(withdrawButton.dataset.withdraw);return;}
+  const withdrawGoalButton=event.target.closest('[data-withdraw-goal]');if(withdrawGoalButton){await withdrawGoal(withdrawGoalButton.dataset.withdrawGoal);return;}
   const removeCategory=event.target.closest('[data-remove-category]');if(removeCategory){await removeCustomCategory(Number(removeCategory.dataset.removeCategory));return;}
 });
 $('#mobileAdd').addEventListener('click',()=>openEntry('expense'));
