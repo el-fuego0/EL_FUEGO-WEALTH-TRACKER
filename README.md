@@ -70,3 +70,9 @@ Reliable notifications when the PWA is closed require a Cloudflare Worker endpoi
 ### Simplified money flow (v4)
 Record income as one amount received, then record everyday expenses as they happen. The app does not ask whether money came from a current account or savings, or which pool paid for an expense. Use **Move money** to allocate part of your available balance to a savings bucket or a named goal/project. Those allocations are transfers, not expenses; daily purchases remain expenses. The available balance is calculated from recorded income, expenses and allocations. Food can still be entered as multiple same-day amounts (eat outside, cooked at home, and bought food/groceries).
 When creating a project, choose whether it is a main project or a minor project. This is only a grouping/priority label; both receive contributions through the same simple allocation flow.
+
+
+## Refinement pass v5
+Insights now supports this week, last week, this month, last month, year-to-date, all recorded time and a custom date range. The detailed expense report shows each category's total, share and transaction count. Expand a category to review individual purchases, dates, notes and amounts. The report can be exported as a CSV for spreadsheet analysis. Allocations to savings and projects remain transfers and are not included in expense totals.
+
+The mobile navigation is a fixed five-column layout to keep the add button centred regardless of the active view. Settings are opened from a dedicated gear control. Transaction and confirmation dialogs are centrally aligned on mobile.

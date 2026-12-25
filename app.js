@@ -150,7 +150,7 @@ function titleFor(t){
   if(t.kind==='allocate')return `Saved to ${t.destinationName||'savings'}`;
   if(t.kind==='withdraw')return `Withdrawal from ${t.destinationName||'savings'}`;
   if(t.kind==='goalPurchase')return `${t.goalName||'Goal'} purchase`;
-  if(t.category==='Food'&&t.subcategory)return t.subcategory;
+  if(t.category==='Food'&&t.subcategory)return t.description?`${t.subcategory} · ${t.description}`:t.subcategory;
   return t.description||t.category||'Expense';
 }
 function subtitleFor(t){
@@ -189,7 +189,6 @@ function render(){
   if(activeView==='goals')renderGoals();
   if(activeView==='reports')renderReports();
   if(activeView==='settings')fillSettings();
-  $('#profileAvatar').textContent='E';
   const today=new Date();$('#todayLabel').textContent=new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(today).toUpperCase();
   const greeting=today.getHours()<12?'Good morning':today.getHours()<17?'Good afternoon':'Good evening';
   $('#view-home h1').innerHTML=`Your money<span class="heading-period">.</span>`;
@@ -241,31 +240,92 @@ function renderGoals(){
   $('#goalCards').innerHTML=active.map(g=>{const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<article class="goal-card"><div class="goal-card-header"><span class="goal-card-icon">${svgIcon(goalIconKey(g.name))}</span>${g.optional?'<span class="optional-tag">Minor project</span>':'<span class="optional-tag">Main project</span>'}</div><h3>${escapeHtml(g.name)}</h3><span class="goal-target">Target · ${money(g.target)}</span><div class="goal-numbers"><strong>${money(g.funded,true)}</strong><span>${Math.round(pct)}% funded</span></div><div class="progress-track"><div class="progress-fill" style="--fill:${pct/100}"></div></div><div class="goal-card-footer"><span>${money(Math.max(0,g.target-g.funded),true)} remaining</span><button data-fund-goal="${escapeHtml(g.id)}">＋ Add funds</button></div></article>`;}).join('')||'<div class="legend-empty">No active goals. Add one when you are ready.</div>';
   $('#savingsBuckets').innerHTML=state.savingsBuckets.map(b=>`<div class="bucket-row"><span class="bucket-icon">${svgIcon('wallet')}</span><div class="bucket-copy"><strong>${escapeHtml(b.name)}</strong><small>Savings balance</small></div><strong>${money(b.balance)}</strong><button data-withdraw="${escapeHtml(b.id)}">Withdraw</button></div>`).join('')||'<div class="legend-empty">No savings buckets yet.</div>';
 }
-function reportTransactions(){const period=$('#reportPeriod')?.value||'month';return state.transactions.filter(t=>period==='all'?true:period==='year'?t.date?.startsWith(String(new Date().getFullYear())):isThisMonth(t.date));}
+function dateString(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;}
+function shiftDate(date,days){const next=new Date(date.getFullYear(),date.getMonth(),date.getDate()+days,12);return next;}
+function firstOfMonth(date){return new Date(date.getFullYear(),date.getMonth(),1,12);}
+function lastOfMonth(date){return new Date(date.getFullYear(),date.getMonth()+1,0,12);}
+function reportRange(){
+  const period=$('#reportPeriod')?.value||'month';
+  const today=new Date();today.setHours(12,0,0,0);
+  const monday=shiftDate(today,-((today.getDay()+6)%7));
+  let start,end,label;
+  if(period==='week'){start=monday;end=today;label='This week';}
+  else if(period==='lastWeek'){end=shiftDate(monday,-1);start=shiftDate(end,-6);label='Last week';}
+  else if(period==='month'){start=firstOfMonth(today);end=today;label='This month';}
+  else if(period==='lastMonth'){const anchor=new Date(today.getFullYear(),today.getMonth()-1,1,12);start=firstOfMonth(anchor);end=lastOfMonth(anchor);label=new Intl.DateTimeFormat('en-NG',{month:'long',year:'numeric'}).format(anchor);}
+  else if(period==='year'){start=new Date(today.getFullYear(),0,1,12);end=today;label=`Year to date · ${today.getFullYear()}`;}
+  else if(period==='custom'){
+    const startInput=$('#reportStartDate'),endInput=$('#reportEndDate');
+    if(startInput&&!startInput.value)startInput.value=dateString(firstOfMonth(today));
+    if(endInput&&!endInput.value)endInput.value=dateString(today);
+    const startValue=startInput?.value||dateString(firstOfMonth(today));
+    const endValue=endInput?.value||dateString(today);
+    if(startValue>endValue)return {start:startValue,end:endValue,label:'Invalid date range',valid:false,period};
+    start=new Date(`${startValue}T12:00:00`);end=new Date(`${endValue}T12:00:00`);
+    label=`${formatDate(startValue)} – ${formatDate(endValue)}`;
+  }else{
+    const dates=state.transactions.map(t=>t.date).filter(Boolean).sort();
+    start=dates.length?new Date(`${dates[0]}T12:00:00`):today;end=today;label='All recorded time';
+  }
+  return {start:dateString(start),end:dateString(end),label,valid:true,period};
+}
+function reportTransactions(){
+  const range=reportRange();
+  if(!range.valid)return [];
+  return state.transactions.filter(t=>typeof t.date==='string'&&t.date>=range.start&&t.date<=range.end);
+}
+function expenseTransactions(list){return list.filter(t=>t.kind==='expense'||t.kind==='goalPurchase');}
+function buildReportBuckets(range){
+  if(!range.valid)return [];
+  const start=new Date(`${range.start}T12:00:00`),end=new Date(`${range.end}T12:00:00`);
+  const days=Math.max(1,Math.round((end-start)/86400000)+1),buckets=[];
+  const add=(a,b,label)=>buckets.push({start:dateString(a),end:dateString(b),label});
+  if(range.period==='all'){
+    const monthKeys=[...new Set(state.transactions.map(t=>t.date?.slice(0,7)).filter(Boolean))].sort().slice(-6);
+    monthKeys.forEach(key=>{const [y,m]=key.split('-').map(Number);const a=new Date(y,m-1,1,12),b=lastOfMonth(a);add(a,b,new Intl.DateTimeFormat('en-NG',{month:'short',year:'2-digit'}).format(a));});
+  }else if(days<=14){
+    for(let d=new Date(start);d<=end;d=shiftDate(d,1))add(d,d,new Intl.DateTimeFormat('en-NG',{weekday:'short',day:'numeric'}).format(d));
+  }else if(days<=70){
+    for(let a=new Date(start);a<=end;a=shiftDate(a,7)){const b=new Date(Math.min(end.getTime(),shiftDate(a,6).getTime()));add(a,b,`${a.getDate()}–${b.getDate()} ${new Intl.DateTimeFormat('en-NG',{month:'short'}).format(a)}`);}
+  }else{
+    for(let a=firstOfMonth(start);a<=end;a=new Date(a.getFullYear(),a.getMonth()+1,1,12)){const b=lastOfMonth(a);add(a,b,new Intl.DateTimeFormat('en-NG',{month:'short',year:'2-digit'}).format(a));}
+  }
+  return buckets;
+}
+function renderExpenseAnalysis(list,range){
+  const expenses=expenseTransactions(list),total=spentTotal(expenses),groups={};
+  expenses.forEach(t=>{const category=t.category||'Miscellaneous';(groups[category]??=[]).push(t);});
+  const entries=Object.entries(groups).map(([name,items])=>({name,items,total:spentTotal(items)})).sort((a,b)=>b.total-a.total);
+  const totalCount=expenses.length;
+  $('#expenseAnalysisSummary').innerHTML=`<div><span>Total expenses</span><strong>${money(total,true)}</strong></div><div><span>Purchase records</span><strong>${totalCount}</strong></div><div><span>Categories used</span><strong>${entries.length}</strong></div>`;
+  $('#expenseCategoryBreakdown').innerHTML=entries.map((entry,i)=>{
+    const pct=total?entry.total/total*100:0;
+    return `<div class="expense-category-row"><div class="expense-category-top"><div><strong>${escapeHtml(entry.name)}</strong><small>${entry.items.length} ${entry.items.length===1?'record':'records'}</small></div><div class="expense-category-value"><strong>${money(entry.total,true)}</strong><small>${pct.toFixed(1)}%</small></div></div><div class="expense-category-track"><span style="width:${pct}%;--category-index:${i}"></span></div></div>`;
+  }).join('')||'<div class="legend-empty">No expenses recorded in this period.</div>';
+  $('#expenseLedgerCount').textContent=`${totalCount} ${totalCount===1?'purchase':'purchases'}`;
+  $('#expenseLedger').innerHTML=entries.map(entry=>{
+    const rows=[...entry.items].sort((a,b)=>dateKey(b.date)-dateKey(a.date)).map(t=>`<div class="expense-ledger-row"><div><strong>${escapeHtml(titleFor(t))}</strong><small>${formatDate(t.date)}${t.note?` · ${escapeHtml(t.note)}`:''}</small></div><strong>${money(t.amount,true)}</strong></div>`).join('');
+    return `<details class="expense-ledger-group"><summary><span>${escapeHtml(entry.name)}</span><strong>${money(entry.total,true)}</strong><small>${entry.items.length} ${entry.items.length===1?'record':'records'}</small><span class="ledger-chevron">⌄</span></summary><div class="expense-ledger-items">${rows}</div></details>`;
+  }).join('')||'<div class="legend-empty">No purchase details for this period.</div>';
+}
 function renderReports(){
+  const range=reportRange();
+  $('#reportCustomRange').hidden=range.period!=='custom';
+  $('.report-page-heading').classList.toggle('is-custom-range',range.period==='custom');
+  $('#reportRangeCaption').textContent=range.label;
+  $('#reportRangeCaption').classList.toggle('range-invalid',!range.valid);
   const list=reportTransactions(),inc=incomeTotal(list),out=spentTotal(list),net=inc-out,bal=getBalances();
   $('#reportIncome').textContent=money(inc,true);$('#reportExpense').textContent=money(out,true);$('#reportNet').textContent=money(net,true);$('#reportNet').style.color=net<0?'var(--red)':'var(--green)';
   $('#reportAvailable').textContent=money(bal.available,true);$('#reportHeld').textContent=money(bal.held,true);$('#reportTransactions').textContent=String(list.length);
-  const groups={};list.forEach(t=>{if(t.kind==='expense'||t.kind==='goalPurchase'){const k=t.category==='Food'&&t.subcategory?t.subcategory:(t.category||'Miscellaneous');groups[k]=(groups[k]||0)+t.amount;}});
-  const entries=Object.entries(groups).sort((a,b)=>b[1]-a[1]);const max=Math.max(1,...entries.map(x=>x[1]));
-  $('#categoryReport').innerHTML=entries.map(([name,value])=>`<div class="category-line"><div class="category-line-top"><span>${escapeHtml(name)}</span><strong>${money(value,true)}</strong></div><div class="progress-track"><div class="progress-fill" style="--fill:${value/max}"></div></div></div>`).join('')||'<div class="legend-empty">No spending recorded for this period.</div>';
-  const now=new Date(),period=$('#reportPeriod').value;let buckets=[];
-  if(period==='year'){
-    buckets=Array.from({length:12},(_,i)=>{const d=new Date(now.getFullYear(),i,1);return {label:new Intl.DateTimeFormat('en',{month:'short'}).format(d),key:`${now.getFullYear()}-${String(i+1).padStart(2,'0')}`};});
-    $('#chartPeriodLabel').textContent='By month';
-  }else if(period==='all'){
-    const keys=[...new Set(state.transactions.map(t=>t.date?.slice(0,7)).filter(Boolean))].sort().slice(-6);
-    buckets=keys.map(key=>({key,label:new Intl.DateTimeFormat('en',{month:'short',year:'2-digit'}).format(new Date(`${key}-01T12:00:00`))}));
-    $('#chartPeriodLabel').textContent='Last active months';
-  }else{
-    const daysInMonth=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
-    const weekCount=Math.ceil(daysInMonth/7);
-    buckets=Array.from({length:weekCount},(_,i)=>({label:`W${i+1}`,key:`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`,dayStart:i*7+1,dayEnd:Math.min(daysInMonth,(i+1)*7)}));
-    $('#chartPeriodLabel').textContent='By week';
-  }
-  const values=buckets.map(b=>{const tx=list.filter(t=>period==='month'?t.date?.startsWith(b.key)&&Number(t.date.slice(8,10))>=b.dayStart&&Number(t.date.slice(8,10))<=b.dayEnd:t.date?.startsWith(b.key));return {inc:incomeTotal(tx),out:spentTotal(tx)};});
+  const categoryGroups={};expenseTransactions(list).forEach(t=>{const key=t.category||'Miscellaneous';categoryGroups[key]=(categoryGroups[key]||0)+safeNumber(t.amount);});
+  const entries=Object.entries(categoryGroups).sort((a,b)=>b[1]-a[1]);const max=Math.max(1,...entries.map(x=>x[1]));
+  $('#categoryReport').innerHTML=entries.slice(0,5).map(([name,value])=>`<div class="category-line"><div class="category-line-top"><span>${escapeHtml(name)}</span><strong>${money(value,true)}</strong></div><div class="progress-track"><div class="progress-fill" style="--fill:${value/max}"></div></div></div>`).join('')||'<div class="legend-empty">No spending recorded for this period.</div>';
+  renderExpenseAnalysis(list,range);
+  const buckets=buildReportBuckets(range);
+  $('#chartPeriodLabel').textContent=range.period==='all'?'Recent active months':buckets.length&&buckets[0].start===buckets[0].end?'By day':range.period==='year'||buckets.length>8?'By month':'By period';
+  const values=buckets.map(bucket=>{const tx=list.filter(t=>t.date>=bucket.start&&t.date<=bucket.end);return {inc:incomeTotal(tx),out:spentTotal(tx)};});
   const peak=Math.max(1,...values.flatMap(v=>[v.inc,v.out]));
-  $('#cashflowChart').innerHTML=values.length?buckets.map((b,i)=>`<div class="chart-column"><div class="bar-pair"><div class="bar income" title="Income ${money(values[i].inc)}" style="height:${Math.max(values[i].inc?3:0,values[i].inc/peak*100)}%"></div><div class="bar expense" title="Expenses ${money(values[i].out)}" style="height:${Math.max(values[i].out?3:0,values[i].out/peak*100)}%"></div></div><small>${escapeHtml(b.label)}</small></div>`).join(''):'<div class="chart-empty">Your chart will build as you record activity.</div>';
+  $('#cashflowChart').innerHTML=values.length?buckets.map((bucket,i)=>`<div class="chart-column"><div class="bar-pair"><div class="bar income" title="Income ${money(values[i].inc)}" style="height:${Math.max(values[i].inc?3:0,values[i].inc/peak*100)}%"></div><div class="bar expense" title="Expenses ${money(values[i].out)}" style="height:${Math.max(values[i].out?3:0,values[i].out/peak*100)}%"></div></div><small>${escapeHtml(bucket.label)}</small></div>`).join(''):'<div class="chart-empty">Your chart will build as you record activity.</div>';
 }
 function fillSettings(){
   $('#profileName').value=state.profile.name||'';$('#currencySelect').value=state.profile.currency||'NGN';$('#baseSalary').value=state.profile.baseSalary??275000;$('#overtimeRate').value=state.profile.overtimeRate??1200;$('#openingBalance').value=state.openingBalance||0;
@@ -383,6 +443,15 @@ function exportFile(filename,content,type){const blob=new Blob([content],{type})
 function exportJson(){const payload={...state,exportedAt:new Date().toISOString(),app:'EL_FUEGO Wealth'};exportFile(`el-fuego-wealth-backup-${localDate()}.json`,JSON.stringify(payload,null,2),'application/json');showToast('Backup downloaded.');}
 function csvCell(value){const s=String(value??'');return `"${s.replace(/"/g,'""')}"`;}
 function exportCsv(){const headers=['Date','Type','Description','Category','Source','Amount','Funded from goal','Destination','Note'];const rows=[...state.transactions].sort((a,b)=>dateKey(a.date)-dateKey(b.date)).map(t=>[t.date,t.kind,titleFor(t),t.category||'',t.source||'',t.amount,t.fundedPart||'',t.destinationName||t.goalName||'',t.note||'']);const csv=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');exportFile(`el-fuego-wealth-transactions-${localDate()}.csv`,`\uFEFF${csv}`,'text/csv;charset=utf-8');showToast('CSV exported.');}
+function exportExpenseReportCsv(){
+  const range=reportRange();if(!range.valid){showToast('Choose a valid date range first.');return;}
+  const expenses=expenseTransactions(reportTransactions());
+  const headers=['Date','Category','Item / description','Food type','Amount','Note'];
+  const rows=[...expenses].sort((a,b)=>dateKey(a.date)-dateKey(b.date)).map(t=>[t.date,t.category||'Miscellaneous',t.description||titleFor(t),t.subcategory||'',t.amount,t.note||'']);
+  const csv=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');
+  exportFile(`el-fuego-expense-report-${range.start}-to-${range.end}.csv`,`\uFEFF${csv}`,'text/csv;charset=utf-8');
+  showToast('Detailed expense report downloaded.');
+}
 async function importJson(file){
   try{const parsed=JSON.parse(await file.text());if(!parsed||!Array.isArray(parsed.transactions)||!Array.isArray(parsed.goals)||!Array.isArray(parsed.savingsBuckets)||!parsed.profile)throw new Error('This file does not look like an EL_FUEGO Wealth backup.');
     if(!await appConfirm('Replace this device’s current workspace with the selected backup?','Restore backup'))return;
@@ -425,7 +494,7 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('#modalBa
 $('#entryForm').addEventListener('submit',submitEntry);
 $('#activitySearch').addEventListener('input',renderActivity);
 $('#activityFilters').addEventListener('click',event=>{const button=event.target.closest('[data-filter]');if(!button)return;currentFilter=button.dataset.filter;$$('.filter-pill').forEach(b=>b.classList.toggle('active',b===button));renderActivity();});
-$('#reportPeriod').addEventListener('change',renderReports);
+$('#reportPeriod').addEventListener('change',renderReports);$('#reportStartDate').addEventListener('change',renderReports);$('#reportEndDate').addEventListener('change',renderReports);$('#exportExpenseReport').addEventListener('click',exportExpenseReportCsv);
 $('#addGoalButton').addEventListener('click',addGoal);$('#addBucketButton').addEventListener('click',addBucket);$('#addCategoryButton').addEventListener('click',addCustomCategory);
 $('#profileForm').addEventListener('submit',async event=>{event.preventDefault();state.profile.name=$('#profileName').value.trim();state.profile.currency=$('#currencySelect').value;state.profile.baseSalary=Math.max(0,safeNumber($('#baseSalary').value));state.profile.overtimeRate=Math.max(0,safeNumber($('#overtimeRate').value));state.openingBalance=Math.max(0,safeNumber($('#openingBalance').value));await persist();render();showToast('Preferences saved.');});
 $('#exportJson').addEventListener('click',exportJson);$('#exportCsv').addEventListener('click',exportCsv);$('#importJson').addEventListener('change',event=>{const file=event.target.files?.[0];if(file)importJson(file);});$('#resetData').addEventListener('click',resetData);

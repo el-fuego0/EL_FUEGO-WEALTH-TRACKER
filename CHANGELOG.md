@@ -33,3 +33,14 @@
 - Savings and project contributions remain separate allocations/transfers, not expenses. Existing saved records remain compatible.
 - Food still supports separate same-day amounts for eating outside, cooked-at-home food, and groceries/foodstuff.
 - New goals/projects can be grouped as **Main project** or **Minor project**; the existing optional-project flag is reused for compatibility.
+
+
+## Refinement v5 — navigation, dialogs and expense analytics
+- Replaced the E settings control with a dimensional settings gear icon while preserving its settings menu.
+- Rebuilt the mobile navigation as a fixed five-column grid; the central add action now occupies a mathematically fixed centre column and cannot shift with active labels or page content.
+- Centralised transaction-entry and confirmation dialogs on mobile instead of sliding them up from the bottom.
+- Tightened allocation destination/select field geometry to keep each label and control inside its own aligned field.
+- Expanded Insights date filters to this week, last week, this month, last month, this year, all time and a custom from/to range.
+- Added cumulative expense analytics by category, percentage and record count, plus expandable purchase-level details and CSV export for the selected period.
+- Improved Food purchase descriptions in activity and detailed expense reports.
+- Advanced the service-worker cache version to v5.
