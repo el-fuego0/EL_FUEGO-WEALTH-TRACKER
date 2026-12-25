@@ -128,12 +128,22 @@ function transactionEffect(t){
 }
 function spentTotal(items){return items.reduce((a,t)=>a+((t.kind==='expense'||t.kind==='goalPurchase')?safeNumber(t.amount):0),0);}
 function incomeTotal(items){return items.reduce((a,t)=>a+(t.kind==='income'?safeNumber(t.amount):0),0);}
+function svgIcon(name){return `<svg class="icon-svg" aria-hidden="true"><use href="#i-${name}"></use></svg>`;}
 function iconFor(t){
-  if(t.kind==='income')return t.source==='Prop-firm payout'?'◆':'↙';
-  if(t.kind==='allocate'||t.kind==='withdraw')return '◎';
-  if(t.kind==='goalPurchase')return '⚑';
-  const c=allCategories().find(x=>x.name===t.category);
-  return c?.icon||'↗';
+  if(t.kind==='income')return svgIcon('income');
+  if(t.kind==='allocate'||t.kind==='withdraw')return svgIcon('transfer');
+  if(t.kind==='goalPurchase')return svgIcon('target');
+  const category=t.category==='Food'?'food':t.category==='Transport'?'car':String(t.category||'').toLowerCase().includes('airtime')?'phone':t.category==='Health'?'target':t.category==='Personal care'?'wallet':t.category==='Bills'?'wallet':t.category==='Household & groceries'?'house':'wallet';
+  return svgIcon(category);
+}
+function goalIconKey(name=''){
+  const value=String(name).toLowerCase();
+  if(value.includes('relocat')||value.includes('house')||value.includes('home'))return 'house';
+  if(value.includes('laptop')||value.includes('computer'))return 'laptop';
+  if(value.includes('solar'))return 'sun';
+  if(value.includes('emergency'))return 'shield';
+  if(value.includes('saving'))return 'wallet';
+  return 'target';
 }
 function titleFor(t){
   if(t.kind==='income')return t.source||'Income';
@@ -164,7 +174,7 @@ function setView(view){
   activeView=view;
   $$('.view').forEach(el=>el.classList.toggle('active',el.id===`view-${view}`));
   $$('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===view));
-  const labels={home:'Overview',activity:'Activity',goals:'Savings & goals',reports:'Reports',settings:'Settings'};
+  const labels={home:'Overview',activity:'Activity',goals:'Goals',reports:'Insights',settings:'Settings'};
   $('#pageName').textContent=labels[view];
   if(view==='activity')renderActivity();
   if(view==='goals')renderGoals();
@@ -182,18 +192,22 @@ function render(){
   $('#profileAvatar').textContent=(state.profile.name||'E').trim().charAt(0).toUpperCase();
   const today=new Date();$('#todayLabel').textContent=new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(today).toUpperCase();
   const greeting=today.getHours()<12?'Good morning':today.getHours()<17?'Good afternoon':'Good evening';
-  $('#view-home h1').innerHTML=`${greeting}<span class="heading-period">.</span>`;
+  $('#view-home h1').innerHTML=`Your money<span class="heading-period">.</span>`;
 }
 function renderHome(){
   const balances=getBalances();
   $('#availableBalance').textContent=money(balances.available);
   $('#totalAllocated').textContent=money(balances.held);
+  const allocationTotal=Math.max(0,balances.available)+balances.savings+balances.goals||1;
+  $('#allocationAvailable').style.width=`${Math.max(0,balances.available)/allocationTotal*100}%`;
+  $('#allocationSavings').style.width=`${balances.savings/allocationTotal*100}%`;
+  $('#allocationGoals').style.width=`${balances.goals/allocationTotal*100}%`;
   const month=currentMonthTransactions();
   const inc=incomeTotal(month),out=spentTotal(month),net=inc-out;
   $('#monthIncome').textContent=money(inc,true);$('#monthExpense').textContent=money(out,true);$('#monthNet').textContent=money(net,true);
-  $('#monthNet').style.color=net<0?'#b9695a':'var(--green)';
+  $('#monthNet').style.color=net<0?'var(--red)':'var(--green)';
   const latest=[...state.transactions].sort((a,b)=>dateKey(b.date)-dateKey(a.date)||String(b.id).localeCompare(String(a.id))).slice(0,5);
-  $('#recentTransactions').innerHTML=latest.length?latest.map(t=>transactionHtml(t)).join(''):`<div class="empty-state compact"><span class="empty-icon">↗</span><strong>No activity yet</strong><p>Your income and spending will appear here.</p><button class="text-button" data-open="income">Record your first income →</button></div>`;
+  $('#recentTransactions').innerHTML=latest.length?latest.map(t=>transactionHtml(t)).join(''):`<div class="empty-state compact"><span class="empty-icon">${svgIcon('activity')}</span><strong>No activity yet</strong><p>Your income and spending will appear here.</p><button class="text-button" data-open="income">Record your first income ${svgIcon('arrow')}</button></div>`;
   renderSpending(month);
   const goals=state.goals.filter(g=>!g.archived).slice(0,4);
   $('#goalPreview').innerHTML=goals.map(g=>goalMiniHtml(g)).join('')||'<div class="legend-empty">Add a goal to start tracking something important.</div>';
@@ -204,10 +218,10 @@ function renderSpending(items){
   $('#donutTotal').textContent=money(total,true);
   const colors=entries.map(([name])=>CATEGORIES.find(c=>c.name===name||((name==='Eat outside'||name==='Cooked at home')&&c.name==='Food'))?.color||'#9a9e91');
   let degrees=0;const segments=entries.map(([,value],i)=>{const part=total?value/total*360:0;const start=degrees;degrees+=part;return `${colors[i]} ${start}deg ${degrees}deg`;});
-  $('#spendingDonut').style.background=segments.length?`conic-gradient(${segments.join(',')})`:'conic-gradient(#e8eee9 0deg 360deg)';
+  $('#spendingDonut').style.background=segments.length?`conic-gradient(${segments.join(',')})`:'conic-gradient(var(--raised) 0deg 360deg)';
   $('#spendingLegend').innerHTML=entries.slice(0,4).map(([name,value],i)=>`<div class="legend-row"><i class="legend-dot" style="background:${colors[i]}"></i><span>${escapeHtml(name)}</span><strong>${total?Math.round(value/total*100):0}%</strong></div>`).join('')||'<div class="legend-empty">Category breakdown appears after your first expense.</div>';
 }
-function goalMiniHtml(g){const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<div class="goal-mini"><div class="goal-mini-top"><span class="goal-mini-icon">${g.icon||'◎'}</span><small>${Math.round(pct)}%</small></div><strong>${escapeHtml(g.name)}</strong><span class="goal-target">of ${money(g.target,true)}</span><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div><div class="progress-label"><span>${money(g.funded,true)} saved</span><span>${money(Math.max(0,g.target-g.funded),true)} to go</span></div></div>`;}
+function goalMiniHtml(g){const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<div class="goal-mini"><div class="goal-mini-top"><span class="goal-mini-icon">${svgIcon(goalIconKey(g.name))}</span><small>${Math.round(pct)}%</small></div><strong>${escapeHtml(g.name)}</strong><span class="goal-target">of ${money(g.target,true)}</span><div class="progress-track"><div class="progress-fill" style="--fill:${pct/100}"></div></div><div class="progress-label"><span>${money(g.funded,true)} saved</span><span>${money(Math.max(0,g.target-g.funded),true)} to go</span></div></div>`;}
 function renderActivity(){
   let list=[...state.transactions].sort((a,b)=>dateKey(b.date)-dateKey(a.date)||String(b.id).localeCompare(String(a.id)));
   const query=($('#activitySearch')?.value||'').trim().toLowerCase();
@@ -216,7 +230,7 @@ function renderActivity(){
   if(currentFilter==='transfer')list=list.filter(t=>t.kind==='allocate'||t.kind==='withdraw');
   if(query)list=list.filter(t=>[titleFor(t),subtitleFor(t),t.category,t.source,t.note,t.goalName].join(' ').toLowerCase().includes(query));
   $('#activityCount').textContent=`${list.length} ${list.length===1?'record':'records'}`;
-  if(!list.length){$('#allTransactions').innerHTML='<div class="empty-state"><span class="empty-icon">≋</span><strong>No matching activity</strong><p>Try another search or record a transaction.</p></div>';return;}
+  if(!list.length){$('#allTransactions').innerHTML=`<div class="empty-state"><span class="empty-icon">${svgIcon('activity')}</span><strong>No matching activity</strong><p>Try another search or record a transaction.</p></div>`;return;}
   const groups={};list.forEach(t=>(groups[t.date]??=[]).push(t));
   $('#allTransactions').innerHTML=Object.entries(groups).map(([date,items])=>`<div class="date-group"><div class="date-heading">${formatDate(date).toUpperCase()}</div>${items.map(t=>transactionHtml(t,true)).join('')}</div>`).join('');
 }
@@ -224,17 +238,17 @@ function renderGoals(){
   const active=state.goals.filter(g=>!g.archived);const total=active.reduce((a,g)=>a+g.funded,0);const target=active.reduce((a,g)=>a+g.target,0);const coreTarget=active.filter(g=>!g.optional).reduce((a,g)=>a+g.target,0);const bucketTotal=state.savingsBuckets.reduce((a,b)=>a+b.balance,0);
   $('#goalPlanCaption').innerHTML=`Core goals <strong>${money(coreTarget,true)}</strong> · Including optional projects <strong>${money(target,true)}</strong>`;
   $('#goalTotalFunded').textContent=money(total,true);$('#bucketTotal').textContent=money(bucketTotal,true);$('#goalProgressOverall').textContent=`${target?Math.round(total/target*100):0}%`;$('#goalProgressCaption').textContent=`${active.length} active ${active.length===1?'goal':'goals'}`;
-  $('#goalCards').innerHTML=active.map(g=>{const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<article class="goal-card"><div class="goal-card-header"><span class="goal-card-icon">${g.icon||'◎'}</span>${g.optional?'<span class="optional-tag">Optional project</span>':''}</div><h3>${escapeHtml(g.name)}</h3><span class="goal-target">Target · ${money(g.target)}</span><div class="goal-numbers"><strong>${money(g.funded,true)}</strong><span>${Math.round(pct)}% funded</span></div><div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div><div class="goal-card-footer"><span>${money(Math.max(0,g.target-g.funded),true)} remaining</span><button data-fund-goal="${escapeHtml(g.id)}">＋ Add funds</button></div></article>`;}).join('')||'<div class="legend-empty">No active goals. Add one when you are ready.</div>';
-  $('#savingsBuckets').innerHTML=state.savingsBuckets.map(b=>`<div class="bucket-row"><span class="bucket-icon">${b.icon||'◎'}</span><div class="bucket-copy"><strong>${escapeHtml(b.name)}</strong><small>Savings balance</small></div><strong>${money(b.balance)}</strong><button data-withdraw="${escapeHtml(b.id)}">Withdraw</button></div>`).join('')||'<div class="legend-empty">No savings buckets yet.</div>';
+  $('#goalCards').innerHTML=active.map(g=>{const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<article class="goal-card"><div class="goal-card-header"><span class="goal-card-icon">${svgIcon(goalIconKey(g.name))}</span>${g.optional?'<span class="optional-tag">Optional project</span>':''}</div><h3>${escapeHtml(g.name)}</h3><span class="goal-target">Target · ${money(g.target)}</span><div class="goal-numbers"><strong>${money(g.funded,true)}</strong><span>${Math.round(pct)}% funded</span></div><div class="progress-track"><div class="progress-fill" style="--fill:${pct/100}"></div></div><div class="goal-card-footer"><span>${money(Math.max(0,g.target-g.funded),true)} remaining</span><button data-fund-goal="${escapeHtml(g.id)}">＋ Add funds</button></div></article>`;}).join('')||'<div class="legend-empty">No active goals. Add one when you are ready.</div>';
+  $('#savingsBuckets').innerHTML=state.savingsBuckets.map(b=>`<div class="bucket-row"><span class="bucket-icon">${svgIcon('wallet')}</span><div class="bucket-copy"><strong>${escapeHtml(b.name)}</strong><small>Savings balance</small></div><strong>${money(b.balance)}</strong><button data-withdraw="${escapeHtml(b.id)}">Withdraw</button></div>`).join('')||'<div class="legend-empty">No savings buckets yet.</div>';
 }
 function reportTransactions(){const period=$('#reportPeriod')?.value||'month';return state.transactions.filter(t=>period==='all'?true:period==='year'?t.date?.startsWith(String(new Date().getFullYear())):isThisMonth(t.date));}
 function renderReports(){
   const list=reportTransactions(),inc=incomeTotal(list),out=spentTotal(list),net=inc-out,bal=getBalances();
-  $('#reportIncome').textContent=money(inc,true);$('#reportExpense').textContent=money(out,true);$('#reportNet').textContent=money(net,true);$('#reportNet').style.color=net<0?'#b9695a':'var(--green)';
+  $('#reportIncome').textContent=money(inc,true);$('#reportExpense').textContent=money(out,true);$('#reportNet').textContent=money(net,true);$('#reportNet').style.color=net<0?'var(--red)':'var(--green)';
   $('#reportAvailable').textContent=money(bal.available,true);$('#reportHeld').textContent=money(bal.held,true);$('#reportTransactions').textContent=String(list.length);
   const groups={};list.forEach(t=>{if(t.kind==='expense'||t.kind==='goalPurchase'){const k=t.category==='Food'&&t.subcategory?t.subcategory:(t.category||'Miscellaneous');groups[k]=(groups[k]||0)+t.amount;}});
   const entries=Object.entries(groups).sort((a,b)=>b[1]-a[1]);const max=Math.max(1,...entries.map(x=>x[1]));
-  $('#categoryReport').innerHTML=entries.map(([name,value])=>`<div class="category-line"><div class="category-line-top"><span>${escapeHtml(name)}</span><strong>${money(value,true)}</strong></div><div class="progress-track"><div class="progress-fill" style="width:${value/max*100}%"></div></div></div>`).join('')||'<div class="legend-empty">No spending recorded for this period.</div>';
+  $('#categoryReport').innerHTML=entries.map(([name,value])=>`<div class="category-line"><div class="category-line-top"><span>${escapeHtml(name)}</span><strong>${money(value,true)}</strong></div><div class="progress-track"><div class="progress-fill" style="--fill:${value/max}"></div></div></div>`).join('')||'<div class="legend-empty">No spending recorded for this period.</div>';
   const now=new Date(),period=$('#reportPeriod').value;let buckets=[];
   if(period==='year'){
     buckets=Array.from({length:12},(_,i)=>{const d=new Date(now.getFullYear(),i,1);return {label:new Intl.DateTimeFormat('en',{month:'short'}).format(d),key:`${now.getFullYear()}-${String(i+1).padStart(2,'0')}`};});
@@ -386,7 +400,7 @@ async function resetData(){if(!confirm('This will permanently delete all finance
 // Navigation and delegated actions.
 document.addEventListener('click',async event=>{
   const viewButton=event.target.closest('[data-view]');if(viewButton){setView(viewButton.dataset.view);return;}
-  const openButton=event.target.closest('[data-open]');if(openButton){openEntry(openButton.dataset.open);return;}
+  const openButton=event.target.closest('[data-open]');if(openButton){openEntry(openButton.dataset.open,openButton.dataset.category?{category:openButton.dataset.category}:{});return;}
   const entryTab=event.target.closest('[data-entry]');if(entryTab){openEntry(entryTab.dataset.entry);return;}
   const deleteButton=event.target.closest('[data-delete]');if(deleteButton){await deleteTransaction(deleteButton.dataset.delete);return;}
   const fundButton=event.target.closest('[data-fund-goal]');if(fundButton){openEntry('allocate',{destinationType:'goal',destinationId:fundButton.dataset.fundGoal});$('#destinationType').value='goal';$('#destinationType').dispatchEvent(new Event('change'));$('#destinationId').value=fundButton.dataset.fundGoal;return;}
@@ -405,6 +419,20 @@ $('#reportPeriod').addEventListener('change',renderReports);
 $('#addGoalButton').addEventListener('click',addGoal);$('#addBucketButton').addEventListener('click',addBucket);$('#addCategoryButton').addEventListener('click',addCustomCategory);
 $('#profileForm').addEventListener('submit',async event=>{event.preventDefault();state.profile.name=$('#profileName').value.trim();state.profile.currency=$('#currencySelect').value;state.profile.baseSalary=Math.max(0,safeNumber($('#baseSalary').value));state.profile.overtimeRate=Math.max(0,safeNumber($('#overtimeRate').value));state.openingBalance=Math.max(0,safeNumber($('#openingBalance').value));await persist();render();showToast('Preferences saved.');});
 $('#exportJson').addEventListener('click',exportJson);$('#exportCsv').addEventListener('click',exportCsv);$('#importJson').addEventListener('change',event=>{const file=event.target.files?.[0];if(file)importJson(file);});$('#resetData').addEventListener('click',resetData);
+
+function applyTheme(theme){
+  const next=theme==='light'?'light':'dark';
+  document.documentElement.dataset.theme=next;
+  try{localStorage.setItem('elfuego_wealth_theme',next);}catch(_){}
+  const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=next==='dark'?'#101713':'#f4f5f0';
+  const button=$('#themeToggle');if(button)button.setAttribute('aria-label',`Switch to ${next==='dark'?'light':'dark'} mode`);
+}
+function initTheme(){
+  let saved='dark';try{saved=localStorage.getItem('elfuego_wealth_theme')||'dark';}catch(_){}
+  applyTheme(saved);
+  $('#themeToggle')?.addEventListener('click',()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
+}
+initTheme();
 
 (async()=>{
   state=await loadState();
