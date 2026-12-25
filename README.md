@@ -4,7 +4,7 @@ A mobile-first, local-first personal finance and capital-goals PWA designed arou
 
 ## Run / deploy
 
-This is a static web application. Upload the **contents of this folder** to the root of a Cloudflare Pages project or another static host. It is not a Cloudflare Worker script by itself. For an existing `workers.dev` application, first check whether it is serving static assets or whether the Worker has a separate asset binding/build configuration.
+This is a static web application. This package is deliberately flat: all HTML, CSS, JavaScript, manifest, service worker and icon files sit together in this one folder. Select all files inside this folder and upload them directly to the root of your GitHub repository or static-host project. There is no assets subfolder to upload separately. It is not a Cloudflare Worker script by itself. For an existing `workers.dev` application, first check whether it is serving static assets or whether the Worker has a separate asset binding/build configuration.
 
 Use HTTPS for service-worker and installable PWA support. Google Fonts (Manrope) are optional; system fallbacks are included.
 

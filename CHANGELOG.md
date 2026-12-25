@@ -80,3 +80,9 @@
 - Full JSON backups now explicitly carry the complete workspace, including the reusable description library and project preferences, with a backup format/schema marker. Added an Android share-sheet action to send the JSON backup to Google Drive when available; download/import remains the fallback and restore route.
 - Added clean white-W-on-emerald PNG app icons at 192px and 512px, updated the PWA manifest and Apple touch icon, and bumped the service-worker cache to v9.
 - Existing IndexedDB database name, object store, key, transaction IDs and financial calculations are preserved.
+
+
+## Packaging refinement — flat Android upload
+- Moved `icon.svg`, `icon-192.png` and `icon-512.png` into the project root so every app file can be selected together on Android.
+- Updated HTML icon links, manifest icon paths and service-worker precache paths to use root-level icons.
+- Advanced the service-worker cache name to v10 so deployed clients fetch the corrected app shell.
