@@ -1,4 +1,4 @@
-# EL_FUEGO Wealth Tracker — Refinement v8
+# EL_FUEGO Wealth Tracker — Refinement v9
 
 A mobile-first, local-first personal finance and capital-goals PWA designed around Nigerian day-to-day finances. The redesign adds a premium forest-dark flagship theme and a warm light theme while retaining the existing finance model and browser storage.
 
@@ -102,3 +102,11 @@ The mobile navigation is a fixed five-column layout to keep the add button centr
 - Bulk/monthly stock-up is a flag on an expense, not a separate category. Use it for salary-day foodstuff, groceries and household supplies.
 - Funds can be withdrawn from both savings buckets and capital goals. The withdrawal is a transfer back to available balance, not an expense.
 - Separate Health and Medication & pharmacy categories are removed; their existing transactions and spending limits are merged into Personal care during state normalisation.
+
+## Refinement v9 additions
+
+- Expense descriptions are remembered by category and suggested as you type, including partial word matches (for example `BA` → `Barbing`, `Grass` → `Cut grass`) and small spelling differences. Historical transaction text is not rewritten.
+- Savings goals are grouped into Major Projects and Minor Projects. Each goal can store a manual/daily/weekly/monthly contribution preference. This preference does not schedule or debit money automatically.
+- Editing a goal target does not move funds or rewrite prior contributions.
+- Full JSON backup includes transactions, savings buckets, goals, target/cadence preferences, reusable descriptions, categories, limits, profile and settings. On Android, Share to Drive uses the system share sheet when supported; otherwise download the JSON and upload it to Drive. To restore on another phone, download the JSON from Drive and use Import JSON.
+- The PWA manifest now declares 192×192 and 512×512 PNG icons for installability. The service-worker cache version is v9.

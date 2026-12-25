@@ -70,3 +70,13 @@
 - Clarified bulk/monthly stock-up marking for non-daily purchases.
 - Added withdrawals from funded capital goals as well as savings buckets. Withdrawals return money to available balance, reduce the destination balance, and appear in savings reports; deleting a withdrawal reverses the balance change.
 - Advanced service-worker cache to v8.
+
+## Refinement v9 — Smart descriptions, flexible projects & install icon
+
+- Added a category-specific reusable expense-description library. Suggestions use prefix, whole-word, substring and small typo-tolerance matching; one-character input can surface one strong category match, while longer queries show up to three ranked matches.
+- Historical expense descriptions seed the suggestion library without rewriting old transaction records. New descriptions are stored once per category and reused; suggestions appear in a compact inline popover.
+- Major and minor savings projects now render in separate groups. Projects retain editable target amounts and gain a contribution-cadence preference (manual, daily, weekly or monthly); cadence is informational and never triggers automatic debits.
+- Target edits change only the target and progress calculation. Existing funded amounts, contribution transactions and account balances remain untouched.
+- Full JSON backups now explicitly carry the complete workspace, including the reusable description library and project preferences, with a backup format/schema marker. Added an Android share-sheet action to send the JSON backup to Google Drive when available; download/import remains the fallback and restore route.
+- Added clean white-W-on-emerald PNG app icons at 192px and 512px, updated the PWA manifest and Apple touch icon, and bumped the service-worker cache to v9.
+- Existing IndexedDB database name, object store, key, transaction IDs and financial calculations are preserved.
