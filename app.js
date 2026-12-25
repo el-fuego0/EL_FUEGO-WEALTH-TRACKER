@@ -146,7 +146,7 @@ function goalIconKey(name=''){
   return 'target';
 }
 function titleFor(t){
-  if(t.kind==='income')return t.source||'Income';
+  if(t.kind==='income')return t.source==='Other income'&&t.sourceDetail?`Other income · ${t.sourceDetail}`:(t.source||'Income');
   if(t.kind==='allocate')return `Saved to ${t.destinationName||'savings'}`;
   if(t.kind==='withdraw')return `Withdrawal from ${t.destinationName||'savings'}`;
   if(t.kind==='goalPurchase')return `${t.goalName||'Goal'} purchase`;
@@ -154,7 +154,7 @@ function titleFor(t){
   return t.description||t.category||'Expense';
 }
 function subtitleFor(t){
-  if(t.kind==='income')return t.note||'Money received';
+  if(t.kind==='income')return [t.sourceDetail,t.note||'Money received'].filter(Boolean).join(' · ');
   if(t.kind==='allocate')return t.note||'Transfer to savings or goal';
   if(t.kind==='withdraw')return t.note||'Moved back to available balance';
   const bits=[t.category,t.isStockUp?'Stock-up / bulk purchase':'',t.note].filter(Boolean);
@@ -189,7 +189,7 @@ function render(){
   if(activeView==='goals')renderGoals();
   if(activeView==='reports')renderReports();
   if(activeView==='settings')fillSettings();
-  $('#profileAvatar').textContent=(state.profile.name||'E').trim().charAt(0).toUpperCase();
+  $('#profileAvatar').textContent='E';
   const today=new Date();$('#todayLabel').textContent=new Intl.DateTimeFormat('en-NG',{weekday:'long',day:'numeric',month:'long'}).format(today).toUpperCase();
   const greeting=today.getHours()<12?'Good morning':today.getHours()<17?'Good afternoon':'Good evening';
   $('#view-home h1').innerHTML=`Your money<span class="heading-period">.</span>`;
@@ -236,9 +236,9 @@ function renderActivity(){
 }
 function renderGoals(){
   const active=state.goals.filter(g=>!g.archived);const total=active.reduce((a,g)=>a+g.funded,0);const target=active.reduce((a,g)=>a+g.target,0);const coreTarget=active.filter(g=>!g.optional).reduce((a,g)=>a+g.target,0);const bucketTotal=state.savingsBuckets.reduce((a,b)=>a+b.balance,0);
-  $('#goalPlanCaption').innerHTML=`Core goals <strong>${money(coreTarget,true)}</strong> · Including optional projects <strong>${money(target,true)}</strong>`;
+  $('#goalPlanCaption').innerHTML=`Main projects <strong>${money(coreTarget,true)}</strong> · Including minor projects <strong>${money(target,true)}</strong>`;
   $('#goalTotalFunded').textContent=money(total,true);$('#bucketTotal').textContent=money(bucketTotal,true);$('#goalProgressOverall').textContent=`${target?Math.round(total/target*100):0}%`;$('#goalProgressCaption').textContent=`${active.length} active ${active.length===1?'goal':'goals'}`;
-  $('#goalCards').innerHTML=active.map(g=>{const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<article class="goal-card"><div class="goal-card-header"><span class="goal-card-icon">${svgIcon(goalIconKey(g.name))}</span>${g.optional?'<span class="optional-tag">Optional project</span>':''}</div><h3>${escapeHtml(g.name)}</h3><span class="goal-target">Target · ${money(g.target)}</span><div class="goal-numbers"><strong>${money(g.funded,true)}</strong><span>${Math.round(pct)}% funded</span></div><div class="progress-track"><div class="progress-fill" style="--fill:${pct/100}"></div></div><div class="goal-card-footer"><span>${money(Math.max(0,g.target-g.funded),true)} remaining</span><button data-fund-goal="${escapeHtml(g.id)}">＋ Add funds</button></div></article>`;}).join('')||'<div class="legend-empty">No active goals. Add one when you are ready.</div>';
+  $('#goalCards').innerHTML=active.map(g=>{const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<article class="goal-card"><div class="goal-card-header"><span class="goal-card-icon">${svgIcon(goalIconKey(g.name))}</span>${g.optional?'<span class="optional-tag">Minor project</span>':'<span class="optional-tag">Main project</span>'}</div><h3>${escapeHtml(g.name)}</h3><span class="goal-target">Target · ${money(g.target)}</span><div class="goal-numbers"><strong>${money(g.funded,true)}</strong><span>${Math.round(pct)}% funded</span></div><div class="progress-track"><div class="progress-fill" style="--fill:${pct/100}"></div></div><div class="goal-card-footer"><span>${money(Math.max(0,g.target-g.funded),true)} remaining</span><button data-fund-goal="${escapeHtml(g.id)}">＋ Add funds</button></div></article>`;}).join('')||'<div class="legend-empty">No active goals. Add one when you are ready.</div>';
   $('#savingsBuckets').innerHTML=state.savingsBuckets.map(b=>`<div class="bucket-row"><span class="bucket-icon">${svgIcon('wallet')}</span><div class="bucket-copy"><strong>${escapeHtml(b.name)}</strong><small>Savings balance</small></div><strong>${money(b.balance)}</strong><button data-withdraw="${escapeHtml(b.id)}">Withdraw</button></div>`).join('')||'<div class="legend-empty">No savings buckets yet.</div>';
 }
 function reportTransactions(){const period=$('#reportPeriod')?.value||'month';return state.transactions.filter(t=>period==='all'?true:period==='year'?t.date?.startsWith(String(new Date().getFullYear())):isThisMonth(t.date));}
@@ -272,6 +272,12 @@ function fillSettings(){
   const custom=state.customCategories||[];$('#customCategoryList').innerHTML=custom.map((c,i)=>`<span class="custom-category-chip">${escapeHtml(c.name)} <button data-remove-category="${i}" aria-label="Remove ${escapeHtml(c.name)}">×</button></span>`).join('')||'<span class="legend-empty">No custom categories yet.</span>';
 }
 
+
+function enhanceSelects(root=document){
+  root.querySelectorAll('select:not([data-app-select-ready])').forEach(select=>{select.dataset.appSelectReady='1';select.classList.add('app-select-native');const wrap=document.createElement('div');wrap.className='app-select';wrap.dataset.forSelect=select.id||select.name||'';const trigger=document.createElement('button');trigger.type='button';trigger.className='app-select-trigger';trigger.textContent=select.selectedOptions[0]?.textContent||'Select';trigger.setAttribute('aria-haspopup','listbox');const list=document.createElement('div');list.className='app-select-options';list.setAttribute('role','listbox');const refresh=()=>{trigger.textContent=select.selectedOptions[0]?.textContent||'Select';trigger.disabled=select.disabled;list.innerHTML=[...select.options].filter(o=>!o.disabled).map((o,i)=>`<button type="button" class="app-select-option" role="option" aria-selected="${o.selected?'true':'false'}" data-value="${escapeHtml(o.value)}">${escapeHtml(o.textContent)}${o.selected?' ✓':''}</button>`).join('');};refresh();select.parentNode.insertBefore(wrap,select);wrap.append(trigger,list,select);trigger.addEventListener('click',()=>{document.querySelectorAll('.app-select.open').forEach(x=>{if(x!==wrap)x.classList.remove('open')});wrap.classList.toggle('open');});list.addEventListener('click',e=>{const option=e.target.closest('[data-value]');if(!option)return;select.value=option.dataset.value;select.dispatchEvent(new Event('change',{bubbles:true}));refresh();wrap.classList.remove('open');});select.addEventListener('change',refresh);new MutationObserver(refresh).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['selected','disabled']});});
+}
+document.addEventListener('click',e=>{if(!e.target.closest('.app-select'))document.querySelectorAll('.app-select.open').forEach(x=>x.classList.remove('open'));});
+
 function openEntry(mode='expense',preset={}){
   entryMode=mode;$('#modalBackdrop').classList.add('open');$('#modalBackdrop').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';
   $$('.entry-tab').forEach(b=>b.classList.toggle('active',b.dataset.entry===mode));
@@ -283,25 +289,20 @@ function selectOptions(items,selected){return items.map(v=>`<option value="${esc
 function renderEntryFields(preset={}){
   const balances=getBalances();let html='';
   if(entryMode==='expense'){
-    html=`<div class="field-grid">${field('Amount',`<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required value="${preset.amount||''}">`)}${field('Date',`<input name="date" type="date" value="${preset.date||localDate()}" required>`)}</div><div class="field-grid">${field('Category',`<select name="category" id="expenseCategory">${selectOptions(allCategories().map(c=>c.name),preset.category||'Transport')}</select>`)}${field('Food type',`<select name="subcategory" id="foodSubtype"><option value="Eat outside">Eat outside</option><option value="Cooked at home">Cooked at home</option></select>`)}</div><div class="field-grid">${field('Paid from',`<select name="source"><option value="available">Available balance (${money(balances.available,true)})</option><option value="goal">A funded goal</option></select>`)}${field('Goal to use',`<select name="goalId" id="expenseGoal">${selectOptions(state.goals.filter(g=>g.funded>0).map(g=>g.id),state.goals.find(g=>g.funded>0)?.id||'')}</select>`)}</div><label class="check-field"><input name="isStockUp" type="checkbox"> Mark as household / stock-up purchase</label>${field('Description (optional)',`<input name="description" maxlength="70" placeholder="What did you buy?">`,'full')}${field('Note (optional)',`<input name="note" maxlength="120" placeholder="Add a short note">`,'full')}<p class="field-help">Choose a funded goal when the purchase is being paid from money already set aside. Otherwise it comes from your available balance.</p>`;
+    html=`<div class="field-grid">${field('Amount',`<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required value="${preset.amount||''}">`)}${field('Date',`<input name="date" type="date" value="${preset.date||localDate()}" required>`)}</div><div class="field-grid">${field('Category',`<select name="category" id="expenseCategory">${selectOptions(allCategories().map(c=>c.name),preset.category||'Transport')}</select>`)}${field('Food type',`<select name="subcategory" id="foodSubtype"><option value="Eat outside">Eat outside</option><option value="Cooked at home">Cooked at home</option><option value="Bought food / groceries">Bought food / groceries</option></select>`)}</div><div class="food-breakdown field-grid" id="foodBreakdown"><div class="field"><label>Eat outside</label><input name="foodOutside" id="foodOutside" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><div class="field"><label>Cooked at home</label><input name="foodHome" id="foodHome" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><div class="field full"><label>Bought food / groceries</label><input name="foodBought" id="foodBought" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><p class="field-help full" id="foodTotalLabel">Combined food total: ₦0</p></div><label class="check-field"><input name="isStockUp" type="checkbox"> Mark as household / stock-up purchase</label>${field('Description (optional)',`<input name="description" maxlength="70" placeholder="What did you buy?">`,'full')}${field('Note (optional)',`<input name="note" maxlength="120" placeholder="Add a short note">`,'full')}<p class="field-help">Record what you spent. No need to choose which account or pool the money came from.</p>`;
   }else if(entryMode==='income'){
-    html=`<div class="field-grid">${field('Income source',`<select name="source" id="incomeSource">${selectOptions(INCOME_SOURCES,'Salary')}</select>`)}${field('Date received',`<input name="date" type="date" value="${localDate()}" required>`)}</div><div class="field-grid" id="incomeAmountRow">${field('Amount received',`<input name="amount" id="incomeAmount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${state.profile.baseSalary||275000}" required>`) }${field('Overtime hours',`<input name="hours" id="overtimeHours" type="number" min="0" step="0.5" inputmode="decimal" placeholder="e.g. 4">`)}</div><div class="field-grid" id="overtimeCalcRow">${field('Calculated overtime',`<output class="computed-value" id="overtimeCalculated">${money(0)}</output>`)}${field('Rate per hour',`<output class="computed-value" id="overtimeRateOutput">${money(state.profile.overtimeRate)}</output>`)}</div>${field('Note (optional)',`<input name="note" maxlength="120" placeholder="Add a short note">`,'full')}<p class="field-help" id="incomeHelp">Record salary when it is actually received. Prop-firm payouts should only be entered after they reach you.</p>`;
+    html=`<div class="field-grid">${field('Amount received',`<input name="amount" id="incomeAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 300000" required>`) }${field('Date received',`<input name="date" type="date" value="${localDate()}" required>`)}</div>${field('Note (optional)',`<input name="note" maxlength="120" placeholder="e.g. December income">`,'full')}<p class="field-help">Enter the total amount you received. You can decide later how much to spend, save or allocate to projects.</p>`;
   }else{
     html=`<div class="field-grid">${field('Move money to',`<select name="destinationType" id="destinationType"><option value="bucket">Savings bucket</option><option value="goal">A goal / project</option></select>`)}${field('Date',`<input name="date" type="date" value="${localDate()}" required>`)}</div><div class="field-grid" id="destinationRow">${field('Choose destination',`<select name="destinationId" id="destinationId"></select>`)}${field('Amount',`<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required>`)}</div><div class="field-help" id="destinationHelp">Available to move: ${money(balances.available)}. This is a transfer, not an expense.</div>${field('Note (optional)',`<input name="note" maxlength="120" placeholder="e.g. Monthly savings">`,'full')}`;
   }
-  $('#entryFields').innerHTML=html;
+  $('#entryFields').innerHTML=html;enhanceSelects($('#entryFields'));
   const title={expense:'Add expense',income:'Add income',allocate:'Move money to savings'};
   $('#modalTitle').textContent=title[entryMode];$('#modalEyebrow').textContent=entryMode==='allocate'?'SAVINGS TRANSFER':entryMode==='income'?'MONEY RECEIVED':'PURCHASE / SPENDING';$('#submitEntry').textContent=entryMode==='expense'?'Save expense':entryMode==='income'?'Save income':'Move money';
   if(entryMode==='expense'){
-    const cat=$('#expenseCategory');const food=$('#foodSubtype');const source=$('#entryFields select[name="source"]');const goal=$('#expenseGoal');
-    const sync=()=>{const isFood=cat.value==='Food';food.closest('.field').style.opacity=isFood?'1':'.45';food.disabled=!isFood;source.value='available';goal.disabled=source.value!=='goal';};
-    cat.addEventListener('change',sync);source.addEventListener('change',()=>{goal.disabled=source.value!=='goal';});sync();
-  }
-  if(entryMode==='income'){
-    const source=$('#incomeSource'),amount=$('#incomeAmount'),hours=$('#overtimeHours');
-    const calc=()=>$('#overtimeCalculated').textContent=money(safeNumber(hours.value)*safeNumber(state.profile.overtimeRate));
-    const sync=()=>{const isOT=source.value==='Overtime';hours.closest('.field').style.opacity=isOT?'1':'.45';hours.disabled=!isOT;$('#overtimeCalcRow').style.display=isOT?'grid':'none';amount.readOnly=isOT;if(source.value==='Salary'&&!amount.dataset.touched)amount.value=state.profile.baseSalary; if(isOT)amount.value=(safeNumber(hours.value)*safeNumber(state.profile.overtimeRate)).toFixed(2);else if(source.value!=='Salary')amount.value='';$('#incomeHelp').textContent=source.value==='Prop-firm payout'?'Only record a payout after the money has actually reached you.':source.value==='Salary'?'Base salary is prefilled for convenience. Confirm the amount received before saving.':isOT?`Overtime is calculated at ${money(state.profile.overtimeRate)} per hour.`:'Record income only when received.';calc();};
-    amount.addEventListener('input',()=>amount.dataset.touched='1');hours.addEventListener('input',()=>{amount.value=(safeNumber(hours.value)*safeNumber(state.profile.overtimeRate)).toFixed(2);calc();});source.addEventListener('change',()=>{amount.dataset.touched='';sync();});sync();
+    const cat=$('#expenseCategory');const food=$('#foodSubtype');
+    const sync=()=>{const isFood=cat.value==='Food';food.closest('.field').style.display='none';$('#foodBreakdown').style.display=isFood?'grid':'none';const amountField=$('#entryFields input[name="amount"]');amountField.readOnly=isFood;amountField.placeholder=isFood?'Calculated from food entries':'0.00';if(!isFood){amountField.value='';}};
+    const updateFoodTotal=()=>{const total=['foodOutside','foodHome','foodBought'].reduce((sum,id)=>sum+safeNumber($('#'+id).value),0);$('#entryFields input[name="amount"]').value=total?total.toFixed(2):'';$('#foodTotalLabel').textContent=`Combined food total: ${money(total)}`;};
+    ['foodOutside','foodHome','foodBought'].forEach(id=>$('#'+id).addEventListener('input',updateFoodTotal));cat.addEventListener('change',sync);sync();
   }
   if(entryMode==='allocate'){
     const type=$('#destinationType'),dest=$('#destinationId');
@@ -313,21 +314,14 @@ function addTransaction(data){state.transactions.push({id:uid('tx'),createdAt:ne
 async function submitEntry(event){
   event.preventDefault();const form=$('#entryForm');const fd=new FormData(form);const amount=safeNumber(fd.get('amount'));const date=fd.get('date')||localDate();const note=String(fd.get('note')||'').trim();const balances=getBalances();let error='';
   if(entryMode==='expense'){
-    const category=String(fd.get('category')||'Miscellaneous');const from=fd.get('source')||'available';const goal=state.goals.find(g=>g.id===fd.get('goalId'));
-    if(!(amount>0))error='Enter an amount greater than zero.';
-    else if(from==='goal'&&!goal)error='Choose a funded goal for this purchase.';
-    else if(from==='goal'&&goal&&amount>goal.funded+balances.available+0.0001)error='The goal funds plus your available balance are not enough for this purchase.';
-    else if(from==='available'&&amount>balances.available+0.0001)error='This amount is higher than your available balance. Record a goal-funded purchase or check your balance.';
+    const category=String(fd.get('category')||'Miscellaneous');const foodParts=category==='Food'?[['Eat outside',safeNumber(fd.get('foodOutside'))],['Cooked at home',safeNumber(fd.get('foodHome'))],['Bought food / groceries',safeNumber(fd.get('foodBought'))]].filter(x=>x[1]>0):[[String(fd.get('subcategory')||''),amount]];const expenseTotal=category==='Food'?foodParts.reduce((sum,x)=>sum+x[1],0):amount;
+    if(!(expenseTotal>0))error='Enter at least one amount greater than zero.';
     if(error){$('#formError').textContent=error;return;}
-    if(from==='goal'){
-      const fundedPart=Math.min(amount,goal.funded);goal.funded-=fundedPart;
-      addTransaction({kind:'goalPurchase',amount,fundedPart,goalId:goal.id,goalName:goal.name,category,subcategory:category==='Food'?fd.get('subcategory'):'',description:String(fd.get('description')||'').trim(),note,date,isStockUp:fd.get('isStockUp')==='on'});
-    }else addTransaction({kind:'expense',amount,category,subcategory:category==='Food'?fd.get('subcategory'):'',description:String(fd.get('description')||'').trim(),note,date,isStockUp:fd.get('isStockUp')==='on'});
+    for(const [subcategory,partAmount] of foodParts){const common={amount:partAmount,category,subcategory:category==='Food'?subcategory:'',description:String(fd.get('description')||'').trim(),note,date,isStockUp:fd.get('isStockUp')==='on'};addTransaction({kind:'expense',...common});}
   }else if(entryMode==='income'){
-    const source=String(fd.get('source')||'Other income');const incomeAmount=source==='Overtime'?safeNumber(fd.get('hours'))*safeNumber(state.profile.overtimeRate):amount;
-    if(!(incomeAmount>0))error=source==='Overtime'?'Enter the overtime hours worked.':'Enter the amount received.';
+    if(!(amount>0))error='Enter the amount received.';
     if(error){$('#formError').textContent=error;return;}
-    addTransaction({kind:'income',amount:incomeAmount,source,note,date,hours:source==='Overtime'?safeNumber(fd.get('hours')):undefined,rate:source==='Overtime'?state.profile.overtimeRate:undefined});
+    addTransaction({kind:'income',amount,source:'Income',note,date});
   }else{
     const type=fd.get('destinationType');const id=fd.get('destinationId');const obj=(type==='bucket'?state.savingsBuckets:state.goals).find(x=>x.id===id);
     if(!(amount>0))error='Enter an amount greater than zero.';
@@ -349,7 +343,7 @@ async function deleteTransaction(id){
     ));
     if(laterUse){showToast('Delete the later withdrawal or goal purchase first; this transfer has already been used.');return;}
   }
-  if(!confirm('Delete this transaction? The related balances will be recalculated.'))return;
+  if(!await appConfirm('Delete this transaction? The related balances will be recalculated.','Delete transaction'))return;
   if(t.kind==='allocate'){
     const obj=t.destinationType==='bucket'?state.savingsBuckets.find(x=>x.id===t.destinationId):state.goals.find(x=>x.id===t.destinationId);
     if(obj){const key=t.destinationType==='bucket'?'balance':'funded';obj[key]=Math.max(0,obj[key]-t.amount);}
@@ -362,27 +356,28 @@ async function deleteTransaction(id){
 }
 async function withdrawBucket(id){
   const bucket=state.savingsBuckets.find(x=>x.id===id);if(!bucket||bucket.balance<=0){showToast('There is no money in this bucket to withdraw.');return;}
-  const raw=prompt(`Amount to withdraw from ${bucket.name} (${money(bucket.balance)} available):`,String(bucket.balance));if(raw===null)return;const amount=safeNumber(raw);
+  const raw=await appPrompt(`Amount to withdraw from ${bucket.name} (${money(bucket.balance)} available):`,String(bucket.balance),'Withdraw savings','number');if(raw===null)return;const amount=safeNumber(raw);
   if(!(amount>0)||amount>bucket.balance){showToast('Enter a valid amount within the bucket balance.');return;}
   bucket.balance-=amount;addTransaction({kind:'withdraw',amount,destinationId:id,destinationName:bucket.name,date:localDate(),note:'Transferred back to available balance'});await persist();render();showToast('Withdrawal recorded.');
 }
 async function addGoal(){
-  const name=prompt('What are you saving for?');if(!name?.trim())return;const raw=prompt('Target amount (numbers only):');if(raw===null)return;const target=safeNumber(raw);if(!(target>0)){showToast('Enter a valid target amount.');return;}
-  state.goals.push({id:uid('goal'),name:name.trim().slice(0,45),target,funded:0,optional:false,icon:'◎'});await persist();render();setView('goals');showToast('Goal added.');
+  const name=await appPrompt('What are you saving for?','','New project');if(!name?.trim())return;const raw=await appPrompt('Target amount (numbers only):','','Project target','number');if(raw===null)return;const target=safeNumber(raw);if(!(target>0)){showToast('Enter a valid target amount.');return;}
+  const minor=await appDialog({title:'Project priority',message:'Choose how this project should be grouped.',confirmText:'Minor project',cancelText:'Main project'});
+  state.goals.push({id:uid('goal'),name:name.trim().slice(0,45),target,funded:0,optional:minor===true,icon:'◎'});await persist();render();setView('goals');showToast('Project added.');
 }
 async function addBucket(){
-  const name=prompt('Name this savings bucket:');if(!name?.trim())return;if(state.savingsBuckets.some(b=>b.name.toLowerCase()===name.trim().toLowerCase())){showToast('A bucket with that name already exists.');return;}
+  const name=await appPrompt('Name this savings bucket:','','New savings bucket');if(!name?.trim())return;if(state.savingsBuckets.some(b=>b.name.toLowerCase()===name.trim().toLowerCase())){showToast('A bucket with that name already exists.');return;}
   state.savingsBuckets.push({id:uid('bucket'),name:name.trim().slice(0,40),balance:0,icon:'◎'});await persist();render();showToast('Savings bucket added.');
 }
 async function addCustomCategory(){
-  const raw=prompt('Name this expense category:');if(!raw?.trim())return;const name=raw.trim().slice(0,35);
+  const raw=await appPrompt('Name this expense category:','','New expense category');if(!raw?.trim())return;const name=raw.trim().slice(0,35);
   if(allCategories().some(c=>c.name.toLowerCase()===name.toLowerCase())){showToast('That category already exists.');return;}
   state.customCategories.push({name,icon:'◇',color:'#9a9e91'});await persist();render();if(activeView==='settings')fillSettings();showToast('Custom category added.');
 }
 async function removeCustomCategory(index){
   const category=state.customCategories[index];if(!category)return;
   if(state.transactions.some(t=>t.category===category.name)){showToast('This category is used by existing transactions and cannot be removed.');return;}
-  if(!confirm(`Remove the “${category.name}” category?`))return;state.customCategories.splice(index,1);await persist();render();fillSettings();showToast('Category removed.');
+  if(!await appConfirm(`Remove the “${category.name}” category?`,'Remove category'))return;state.customCategories.splice(index,1);await persist();render();fillSettings();showToast('Category removed.');
 }
 function exportFile(filename,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function exportJson(){const payload={...state,exportedAt:new Date().toISOString(),app:'EL_FUEGO Wealth'};exportFile(`el-fuego-wealth-backup-${localDate()}.json`,JSON.stringify(payload,null,2),'application/json');showToast('Backup downloaded.');}
@@ -390,16 +385,29 @@ function csvCell(value){const s=String(value??'');return `"${s.replace(/"/g,'""'
 function exportCsv(){const headers=['Date','Type','Description','Category','Source','Amount','Funded from goal','Destination','Note'];const rows=[...state.transactions].sort((a,b)=>dateKey(a.date)-dateKey(b.date)).map(t=>[t.date,t.kind,titleFor(t),t.category||'',t.source||'',t.amount,t.fundedPart||'',t.destinationName||t.goalName||'',t.note||'']);const csv=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');exportFile(`el-fuego-wealth-transactions-${localDate()}.csv`,`\uFEFF${csv}`,'text/csv;charset=utf-8');showToast('CSV exported.');}
 async function importJson(file){
   try{const parsed=JSON.parse(await file.text());if(!parsed||!Array.isArray(parsed.transactions)||!Array.isArray(parsed.goals)||!Array.isArray(parsed.savingsBuckets)||!parsed.profile)throw new Error('This file does not look like an EL_FUEGO Wealth backup.');
-    if(!confirm('Replace this device’s current workspace with the selected backup?'))return;
+    if(!await appConfirm('Replace this device’s current workspace with the selected backup?','Restore backup'))return;
     state=normaliseState(parsed);await persist();render();showToast('Backup restored successfully.');
-  }catch(error){alert(error.message||'Could not read this backup file.');}
+  }catch(error){await appAlert(error.message||'Could not read this backup file.','Backup error');}
   finally{$('#importJson').value='';}
 }
-async function resetData(){if(!confirm('This will permanently delete all finance records on this device. Export a backup first if you need one. Continue?'))return;if(!confirm('Final confirmation: delete all transactions, savings and goals?'))return;state=freshState();await persist();render();setView('home');showToast('Workspace reset.');}
+async function resetData(){if(!await appConfirm('This will permanently delete all finance records on this device. Export a backup first if you need one. Continue?','Reset workspace'))return;if(!await appConfirm('Final confirmation: delete all transactions, savings and goals?','Final confirmation'))return;state=freshState();await persist();render();setView('home');showToast('Workspace reset.');}
+
+
+// App-owned prompt, confirmation and alert surfaces.
+let systemUiResolve=null;
+function appDialog({title='Confirm',message='',fields=[],confirmText='Continue',cancelText='Cancel',showCancel=true}){
+  return new Promise(resolve=>{systemUiResolve=resolve;const back=$('#systemUiBackdrop');$('#systemUiTitle').textContent=title;$('#systemUiMessage').textContent=message;$('#systemUiFields').innerHTML=fields.map((f,i)=>`<div class="system-ui-field"><label for="sysField${i}">${escapeHtml(f.label)}</label><input id="sysField${i}" type="${f.type||'text'}" value="${escapeHtml(f.value??'')}" placeholder="${escapeHtml(f.placeholder||'')}" ${f.inputmode?`inputmode="${f.inputmode}"`:''} ${f.required?'required':''}></div>`).join('');$('#systemUiAccept').textContent=confirmText;$('#systemUiCancel').textContent=cancelText;$('#systemUiCancel').style.display=showCancel?'':'none';back.classList.add('open');back.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';setTimeout(()=>$('#systemUiFields input')?.focus(),60);});
+}
+function closeAppDialog(value){const back=$('#systemUiBackdrop');back.classList.remove('open');back.setAttribute('aria-hidden','true');document.body.style.overflow='';const resolve=systemUiResolve;systemUiResolve=null;if(resolve)resolve(value);}
+function appConfirm(message,title='Please confirm'){return appDialog({title,message,confirmText:'Confirm'}).then(Boolean);}
+function appPrompt(message,value='',title='Enter details',type='text'){return appDialog({title,message,fields:[{label:message,value,type,inputmode:type==='number'?'decimal':undefined}],confirmText:'Save'}).then(v=>v===false?null:v?.[0]??null);}
+function appAlert(message,title='Notice'){return appDialog({title,message,showCancel:false,confirmText:'Okay'});}
+function initSystemUi(){ $('#systemUiAccept').addEventListener('click',()=>{const values=$$('#systemUiFields input').map(x=>x.value);closeAppDialog(values.length?values:true);});$('#systemUiCancel').addEventListener('click',()=>closeAppDialog(false));$('#systemUiClose').addEventListener('click',()=>closeAppDialog(false));$('#systemUiBackdrop').addEventListener('click',e=>{if(e.target.id==='systemUiBackdrop')closeAppDialog(false);});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#systemUiBackdrop').classList.contains('open'))closeAppDialog(false);});}
+initSystemUi();
 
 // Navigation and delegated actions.
 document.addEventListener('click',async event=>{
-  const viewButton=event.target.closest('[data-view]');if(viewButton){setView(viewButton.dataset.view);return;}
+  const viewButton=event.target.closest('[data-view]');if(viewButton){setView(viewButton.dataset.view);$('#profileMenu')?.classList.remove('open');$('#profileAvatar')?.setAttribute('aria-expanded','false');return;}
   const openButton=event.target.closest('[data-open]');if(openButton){openEntry(openButton.dataset.open,openButton.dataset.category?{category:openButton.dataset.category}:{});return;}
   const entryTab=event.target.closest('[data-entry]');if(entryTab){openEntry(entryTab.dataset.entry);return;}
   const deleteButton=event.target.closest('[data-delete]');if(deleteButton){await deleteTransaction(deleteButton.dataset.delete);return;}
@@ -408,7 +416,9 @@ document.addEventListener('click',async event=>{
   const removeCategory=event.target.closest('[data-remove-category]');if(removeCategory){await removeCustomCategory(Number(removeCategory.dataset.removeCategory));return;}
 });
 $('#mobileAdd').addEventListener('click',()=>openEntry('expense'));
-$('#profileAvatar').addEventListener('click',()=>setView('settings'));
+$('#profileAvatar').addEventListener('click',()=>{const menu=$('#profileMenu');menu.classList.toggle('open');$('#profileAvatar').setAttribute('aria-expanded',menu.classList.contains('open')?'true':'false');});
+$('#menuTheme').addEventListener('click',()=>{applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');$('#profileMenu').classList.remove('open');});
+document.addEventListener('click',e=>{if(!e.target.closest('.profile-menu-wrap')){$('#profileMenu')?.classList.remove('open');$('#profileAvatar')?.setAttribute('aria-expanded','false');}});
 $('#closeModal').addEventListener('click',closeEntry);
 $('#modalBackdrop').addEventListener('click',event=>{if(event.target===$('#modalBackdrop'))closeEntry();});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('#modalBackdrop').classList.contains('open'))closeEntry();});
@@ -439,6 +449,6 @@ initTheme();
   // Apply sensible defaults to older or partially configured backups.
   if(!Array.isArray(state.goals))state.goals=structuredClone(DEFAULT_GOALS);
   if(!Array.isArray(state.savingsBuckets))state.savingsBuckets=structuredClone(DEFAULT_BUCKETS);
-  render();
+  render();enhanceSelects(document);
   if('serviceWorker' in navigator && location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 })();

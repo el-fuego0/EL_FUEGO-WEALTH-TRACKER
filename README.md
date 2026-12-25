@@ -1,4 +1,4 @@
-# EL_FUEGO Wealth Tracker — Design-first v2.0
+# EL_FUEGO Wealth Tracker — Refinement v3.0
 
 A mobile-first, local-first personal finance and capital-goals PWA designed around Nigerian day-to-day finances. The redesign adds a premium forest-dark flagship theme and a warm light theme while retaining the existing finance model and browser storage.
 
@@ -49,3 +49,24 @@ Available balance is opening balance plus income, less direct purchases and savi
 ## Compatibility note
 
 The redesign preserves all pre-existing HTML IDs and `data-*` attributes used by the application. The finance calculations, transaction model, IndexedDB object store, storage key and backup structure remain unchanged. Visual hooks were added for the theme switch, allocation meter and category quick-log shortcuts.
+
+
+## Refinement pass v3.0
+
+- Header now displays the EL_FUEGO wordmark text only; no logo artwork and no extra Wealth/Tracker label. The top-right E opens the settings menu.
+- Removed the separate Settings destination from the bottom dock and sidebar; settings remain accessible from the E menu.
+- Improved Manrope typography hierarchy, font weights, tracking and tabular financial numerals.
+- Corrected the central add button using an absolute-centred SVG glyph and balanced mobile dock spacing.
+- Replaced browser prompt/confirm/alert dialogs with app-owned modal sheets.
+- Replaced native select dropdowns with app-owned option menus while retaining the original select elements, names, IDs and change events for compatibility.
+- Other income now supports a custom source description, stored as `sourceDetail` on the transaction without changing the existing workspace schema.
+- Food entry supports separate amounts for Eat outside, Cooked at home and Bought food / groceries in one submission. Each positive amount is saved as a separate Food transaction on the same date, and the combined amount is checked against the available/funded balance. Existing single-subcategory food records remain compatible.
+- Service worker cache version advanced and app-shell requests now prefer the network, falling back to cached files offline.
+
+## Daily push reminder deployment note
+
+Reliable notifications when the PWA is closed require a Cloudflare Worker endpoint, a scheduled Cron Trigger, Web Push VAPID keys and persistent push-subscription storage. This is not a separate paid API, but it is backend configuration and cannot be made reliable by front-end JavaScript alone. This refinement package does not silently enable scheduled push; it must be configured against the exact Cloudflare Workers/Pages deployment before activation.
+
+### Simplified money flow (v4)
+Record income as one amount received, then record everyday expenses as they happen. The app does not ask whether money came from a current account or savings, or which pool paid for an expense. Use **Move money** to allocate part of your available balance to a savings bucket or a named goal/project. Those allocations are transfers, not expenses; daily purchases remain expenses. The available balance is calculated from recorded income, expenses and allocations. Food can still be entered as multiple same-day amounts (eat outside, cooked at home, and bought food/groceries).
+When creating a project, choose whether it is a main project or a minor project. This is only a grouping/priority label; both receive contributions through the same simple allocation flow.
