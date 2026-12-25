@@ -18,6 +18,7 @@ const CATEGORIES = [
   {name:'Airtime & data',icon:'⌁',color:'#8b86b5'},
   {name:'Household & groceries',icon:'⌂',color:'#6e9b79'},
   {name:'Health',icon:'✚',color:'#cb817a'},
+  {name:'Medication & pharmacy',icon:'✚',color:'#cb817a'},
   {name:'Personal care',icon:'✧',color:'#bd8aa9'},
   {name:'Bills',icon:'▤',color:'#8193a3'},
   {name:'Miscellaneous',icon:'•••',color:'#9a9e91'}
@@ -28,6 +29,7 @@ let state = null;
 let activeView = 'home';
 let entryMode = 'expense';
 let currentFilter = 'all';
+let activeReportTab = 'overview';
 let toastTimer = null;
 
 const $ = (selector, root=document) => root.querySelector(selector);
@@ -45,6 +47,9 @@ function freshState(){
     customCategories:[],
     savingsBuckets:structuredClone(DEFAULT_BUCKETS),
     goals:structuredClone(DEFAULT_GOALS),
+    spendingLimits:{},
+    lastBackupAt:null,
+    backupReminderSnoozedUntil:null,
     createdAt:new Date().toISOString(),
     updatedAt:new Date().toISOString()
   };
@@ -79,6 +84,8 @@ function normaliseState(value){
   s.customCategories=Array.isArray(value.customCategories)?value.customCategories.filter(c=>c&&typeof c.name==='string').map(c=>({name:c.name.slice(0,35),icon:'◇',color:'#9a9e91'})):[];
   s.goals=Array.isArray(value.goals)?value.goals.map(g=>({...g,funded:Math.max(0,safeNumber(g.funded)),target:Math.max(0,safeNumber(g.target))})):base.goals;
   s.savingsBuckets=Array.isArray(value.savingsBuckets)?value.savingsBuckets.map(b=>({...b,balance:Math.max(0,safeNumber(b.balance))})):base.savingsBuckets;
+  s.spendingLimits=value.spendingLimits&&typeof value.spendingLimits==='object'?Object.fromEntries(Object.entries(value.spendingLimits).map(([k,v])=>[k,Math.max(0,safeNumber(v))]).filter(([,v])=>v>0)):{};
+  s.lastBackupAt=value.lastBackupAt||null;s.backupReminderSnoozedUntil=value.backupReminderSnoozedUntil||null;
   s.openingBalance=Math.max(0,safeNumber(value.openingBalance));
   return s;
 }
@@ -146,7 +153,7 @@ function goalIconKey(name=''){
   return 'target';
 }
 function titleFor(t){
-  if(t.kind==='income')return t.source==='Other income'&&t.sourceDetail?`Other income · ${t.sourceDetail}`:(t.source||'Income');
+  if(t.kind==='income')return t.sourceDetail?`${t.source||'Income'} · ${t.sourceDetail}`:(t.source||'Income');
   if(t.kind==='allocate')return `Saved to ${t.destinationName||'savings'}`;
   if(t.kind==='withdraw')return `Withdrawal from ${t.destinationName||'savings'}`;
   if(t.kind==='goalPurchase')return `${t.goalName||'Goal'} purchase`;
@@ -154,7 +161,7 @@ function titleFor(t){
   return t.description||t.category||'Expense';
 }
 function subtitleFor(t){
-  if(t.kind==='income')return [t.sourceDetail,t.note||'Money received'].filter(Boolean).join(' · ');
+  if(t.kind==='income')return t.note||'Money received';
   if(t.kind==='allocate')return t.note||'Transfer to savings or goal';
   if(t.kind==='withdraw')return t.note||'Moved back to available balance';
   const bits=[t.category,t.isStockUp?'Stock-up / bulk purchase':'',t.note].filter(Boolean);
@@ -208,6 +215,7 @@ function renderHome(){
   const latest=[...state.transactions].sort((a,b)=>dateKey(b.date)-dateKey(a.date)||String(b.id).localeCompare(String(a.id))).slice(0,5);
   $('#recentTransactions').innerHTML=latest.length?latest.map(t=>transactionHtml(t)).join(''):`<div class="empty-state compact"><span class="empty-icon">${svgIcon('activity')}</span><strong>No activity yet</strong><p>Your income and spending will appear here.</p><button class="text-button" data-open="income">Record your first income ${svgIcon('arrow')}</button></div>`;
   renderSpending(month);
+  renderHomeLimitAlerts();
   const goals=state.goals.filter(g=>!g.archived).slice(0,4);
   $('#goalPreview').innerHTML=goals.map(g=>goalMiniHtml(g)).join('')||'<div class="legend-empty">Add a goal to start tracking something important.</div>';
 }
@@ -237,7 +245,7 @@ function renderGoals(){
   const active=state.goals.filter(g=>!g.archived);const total=active.reduce((a,g)=>a+g.funded,0);const target=active.reduce((a,g)=>a+g.target,0);const coreTarget=active.filter(g=>!g.optional).reduce((a,g)=>a+g.target,0);const bucketTotal=state.savingsBuckets.reduce((a,b)=>a+b.balance,0);
   $('#goalPlanCaption').innerHTML=`Main projects <strong>${money(coreTarget,true)}</strong> · Including minor projects <strong>${money(target,true)}</strong>`;
   $('#goalTotalFunded').textContent=money(total,true);$('#bucketTotal').textContent=money(bucketTotal,true);$('#goalProgressOverall').textContent=`${target?Math.round(total/target*100):0}%`;$('#goalProgressCaption').textContent=`${active.length} active ${active.length===1?'goal':'goals'}`;
-  $('#goalCards').innerHTML=active.map(g=>{const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<article class="goal-card"><div class="goal-card-header"><span class="goal-card-icon">${svgIcon(goalIconKey(g.name))}</span>${g.optional?'<span class="optional-tag">Minor project</span>':'<span class="optional-tag">Main project</span>'}</div><h3>${escapeHtml(g.name)}</h3><span class="goal-target">Target · ${money(g.target)}</span><div class="goal-numbers"><strong>${money(g.funded,true)}</strong><span>${Math.round(pct)}% funded</span></div><div class="progress-track"><div class="progress-fill" style="--fill:${pct/100}"></div></div><div class="goal-card-footer"><span>${money(Math.max(0,g.target-g.funded),true)} remaining</span><button data-fund-goal="${escapeHtml(g.id)}">＋ Add funds</button></div></article>`;}).join('')||'<div class="legend-empty">No active goals. Add one when you are ready.</div>';
+  $('#goalCards').innerHTML=active.map(g=>{const pct=g.target?Math.min(100,g.funded/g.target*100):0;return `<article class="goal-card"><div class="goal-card-header"><span class="goal-card-icon">${svgIcon(goalIconKey(g.name))}</span>${g.optional?'<span class="optional-tag">Minor project</span>':'<span class="optional-tag">Main project</span>'}</div><h3>${escapeHtml(g.name)}</h3><span class="goal-target">Target · ${money(g.target)}</span><div class="goal-numbers"><strong>${money(g.funded,true)}</strong><span>${Math.round(pct)}% funded</span></div><div class="progress-track"><div class="progress-fill" style="--fill:${pct/100}"></div></div><div class="goal-card-footer"><span>${money(Math.max(0,g.target-g.funded),true)} remaining</span><div class="goal-card-actions"><button data-edit-goal="${escapeHtml(g.id)}">Edit</button><button data-delete-goal="${escapeHtml(g.id)}">Delete</button><button data-fund-goal="${escapeHtml(g.id)}">＋ Add funds</button></div></div></article>`;}).join('')||'<div class="legend-empty">No active goals. Add one when you are ready.</div>';
   $('#savingsBuckets').innerHTML=state.savingsBuckets.map(b=>`<div class="bucket-row"><span class="bucket-icon">${svgIcon('wallet')}</span><div class="bucket-copy"><strong>${escapeHtml(b.name)}</strong><small>Savings balance</small></div><strong>${money(b.balance)}</strong><button data-withdraw="${escapeHtml(b.id)}">Withdraw</button></div>`).join('')||'<div class="legend-empty">No savings buckets yet.</div>';
 }
 function dateString(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;}
@@ -308,6 +316,30 @@ function renderExpenseAnalysis(list,range){
     return `<details class="expense-ledger-group"><summary><span>${escapeHtml(entry.name)}</span><strong>${money(entry.total,true)}</strong><small>${entry.items.length} ${entry.items.length===1?'record':'records'}</small><span class="ledger-chevron">⌄</span></summary><div class="expense-ledger-items">${rows}</div></details>`;
   }).join('')||'<div class="legend-empty">No purchase details for this period.</div>';
 }
+function renderIncomeAnalysis(list){
+  const incomes=list.filter(t=>t.kind==='income'),total=incomeTotal(list),groups={};
+  incomes.forEach(t=>{const key=t.source||'Other income';(groups[key]??=[]).push(t);});
+  const entries=Object.entries(groups).map(([name,items])=>({name,items,total:incomeTotal(items)})).sort((a,b)=>b.total-a.total);
+  $('#incomeAnalysisSummary').innerHTML=`<div><span>Total received</span><strong>${money(total,true)}</strong></div><div><span>Income entries</span><strong>${incomes.length}</strong></div><div><span>Income sources</span><strong>${entries.length}</strong></div>`;
+  $('#incomeSourceBreakdown').innerHTML=entries.map((entry,i)=>{const pct=total?entry.total/total*100:0;return `<div class="expense-category-row"><div class="expense-category-top"><div><strong>${escapeHtml(entry.name)}</strong><small>${entry.items.length} ${entry.items.length===1?'entry':'entries'}</small></div><div class="expense-category-value"><strong>${money(entry.total,true)}</strong><small>${pct.toFixed(1)}%</small></div></div><div class="expense-category-track"><span style="width:${pct}%;--category-index:${i}"></span></div></div>`;}).join('')||'<div class="legend-empty">No income recorded in this period.</div>';
+  $('#incomeLedgerCount').textContent=`${incomes.length} ${incomes.length===1?'entry':'entries'}`;
+  $('#incomeLedger').innerHTML=entries.map(entry=>{const rows=[...entry.items].sort((a,b)=>dateKey(b.date)-dateKey(a.date)).map(t=>`<div class="expense-ledger-row"><div><strong>${escapeHtml(t.sourceDetail||t.source||'Income')}</strong><small>${formatDate(t.date)}${t.note?` · ${escapeHtml(t.note)}`:''}</small></div><strong>${money(t.amount,true)}</strong></div>`).join('');return `<details class="expense-ledger-group"><summary><span>${escapeHtml(entry.name)}</span><strong>${money(entry.total,true)}</strong><small>${entry.items.length} ${entry.items.length===1?'entry':'entries'}</small><span class="ledger-chevron">⌄</span></summary><div class="expense-ledger-items">${rows}</div></details>`;}).join('')||'<div class="legend-empty">No income details for this period.</div>';
+}
+function renderSavingsAnalysis(list){
+  const moves=list.filter(t=>t.kind==='allocate'||t.kind==='withdraw'||t.kind==='goalPurchase');
+  const allocated=moves.filter(t=>t.kind==='allocate').reduce((s,t)=>s+safeNumber(t.amount),0);
+  const withdrawn=moves.filter(t=>t.kind==='withdraw').reduce((s,t)=>s+safeNumber(t.amount),0);
+  const goalSpend=moves.filter(t=>t.kind==='goalPurchase').reduce((s,t)=>s+safeNumber(t.fundedPart),0);
+  const balances=getBalances();
+  $('#savingsAnalysisSummary').innerHTML=`<div><span>Allocated in period</span><strong>${money(allocated,true)}</strong></div><div><span>Moved back / used</span><strong>${money(withdrawn+goalSpend,true)}</strong></div><div><span>Currently held</span><strong>${money(balances.held,true)}</strong></div>`;
+  const periodAllocations={};
+  moves.filter(t=>t.kind==='allocate').forEach(t=>{const key=t.destinationName||'Savings';periodAllocations[key]=(periodAllocations[key]||0)+safeNumber(t.amount);});
+  const currentDestinations=[...state.savingsBuckets.map(b=>({name:b.name,balance:safeNumber(b.balance)})),...state.goals.map(g=>({name:g.name,balance:safeNumber(g.funded)}))].sort((a,b)=>b.balance-a.balance);
+  $('#savingsDestinationBreakdown').innerHTML=currentDestinations.map((dest,i)=>`<div class="expense-category-row"><div class="expense-category-top"><div><strong>${escapeHtml(dest.name)}</strong><small>${money(periodAllocations[dest.name]||0,true)} allocated in selected period</small></div><div class="expense-category-value"><strong>${money(dest.balance,true)}</strong><small>Current balance</small></div></div></div>`).join('')||'<div class="legend-empty">No savings buckets or projects set up yet.</div>';
+  $('#savingsLedgerCount').textContent=`${moves.length} ${moves.length===1?'record':'records'}`;
+  $('#savingsLedger').innerHTML=[...moves].sort((a,b)=>dateKey(b.date)-dateKey(a.date)).map(t=>{const label=t.kind==='allocate'?`Added to ${t.destinationName||'savings'}`:t.kind==='withdraw'?`Withdrawn from ${t.destinationName||'savings'}`:`Used for ${t.goalName||'project purchase'}`;const sign=t.kind==='allocate'?'+':'−';return `<div class="expense-ledger-row"><div><strong>${escapeHtml(label)}</strong><small>${formatDate(t.date)}${t.note?` · ${escapeHtml(t.note)}`:''}</small></div><strong>${sign}${money(t.kind==='goalPurchase'?safeNumber(t.fundedPart):t.amount,true)}</strong></div>`;}).join('')||'<div class="legend-empty">No savings activity for this period.</div>';
+}
+function setReportTab(tab){activeReportTab=tab;$$('[data-report-tab]').forEach(b=>b.classList.toggle('active',b.dataset.reportTab===tab));$$('[data-report-section]').forEach(s=>s.hidden=s.dataset.reportSection!==tab);}
 function renderReports(){
   const range=reportRange();
   $('#reportCustomRange').hidden=range.period!=='custom';
@@ -320,7 +352,7 @@ function renderReports(){
   const categoryGroups={};expenseTransactions(list).forEach(t=>{const key=t.category||'Miscellaneous';categoryGroups[key]=(categoryGroups[key]||0)+safeNumber(t.amount);});
   const entries=Object.entries(categoryGroups).sort((a,b)=>b[1]-a[1]);const max=Math.max(1,...entries.map(x=>x[1]));
   $('#categoryReport').innerHTML=entries.slice(0,5).map(([name,value])=>`<div class="category-line"><div class="category-line-top"><span>${escapeHtml(name)}</span><strong>${money(value,true)}</strong></div><div class="progress-track"><div class="progress-fill" style="--fill:${value/max}"></div></div></div>`).join('')||'<div class="legend-empty">No spending recorded for this period.</div>';
-  renderExpenseAnalysis(list,range);
+  renderExpenseAnalysis(list,range);renderIncomeAnalysis(list);renderSavingsAnalysis(list);setReportTab(activeReportTab);
   const buckets=buildReportBuckets(range);
   $('#chartPeriodLabel').textContent=range.period==='all'?'Recent active months':buckets.length&&buckets[0].start===buckets[0].end?'By day':range.period==='year'||buckets.length>8?'By month':'By period';
   const values=buckets.map(bucket=>{const tx=list.filter(t=>t.date>=bucket.start&&t.date<=bucket.end);return {inc:incomeTotal(tx),out:spentTotal(tx)};});
@@ -330,6 +362,47 @@ function renderReports(){
 function fillSettings(){
   $('#profileName').value=state.profile.name||'';$('#currencySelect').value=state.profile.currency||'NGN';$('#baseSalary').value=state.profile.baseSalary??275000;$('#overtimeRate').value=state.profile.overtimeRate??1200;$('#openingBalance').value=state.openingBalance||0;
   const custom=state.customCategories||[];$('#customCategoryList').innerHTML=custom.map((c,i)=>`<span class="custom-category-chip">${escapeHtml(c.name)} <button data-remove-category="${i}" aria-label="Remove ${escapeHtml(c.name)}">×</button></span>`).join('')||'<span class="legend-empty">No custom categories yet.</span>';
+  $('#categoryLimitRows').innerHTML=allCategories().map(c=>`<label class="category-limit-row"><span>${escapeHtml(c.name)}</span><span class="limit-input-wrap"><input type="number" min="0" step="100" inputmode="decimal" name="limit_${escapeHtml(c.name)}" data-limit-category="${escapeHtml(c.name)}" value="${state.spendingLimits[c.name]||''}" placeholder="No limit"><small>₦ / month</small></span></label>`).join('');
+  renderLimitStatus();
+  $('#lastBackupLabel').textContent=state.lastBackupAt?`Last backup: ${formatDate(state.lastBackupAt.slice(0,10))}`:'No backup recorded yet';
+}
+
+
+function currentMonthLimitUsage(category){
+  const prefix=localDate().slice(0,7);
+  return spentTotal(state.transactions.filter(t=>(t.kind==='expense'||t.kind==='goalPurchase')&&String(t.date||'').startsWith(prefix)&&((t.category||'Miscellaneous')===category)));
+}
+function renderHomeLimitAlerts(){
+  const host=$('#homeLimitAlerts');if(!host)return;
+  const over=Object.entries(state.spendingLimits||{}).filter(([category,limit])=>safeNumber(limit)>0&&currentMonthLimitUsage(category)>safeNumber(limit));
+  host.innerHTML=over.map(([category,limit])=>`<div class="home-limit-alert"><span class="limit-alert-pulse">!</span><span><strong>${escapeHtml(category)} limit exceeded</strong><small>${money(currentMonthLimitUsage(category))} spent · ${money(limit)} monthly limit</small></span><button type="button" data-view="settings">Review</button></div>`).join('');
+}
+function renderLimitStatus(){
+  const categories=Object.keys(state.spendingLimits||{}).filter(k=>safeNumber(state.spendingLimits[k])>0);
+  const rows=categories.map(category=>{const limit=safeNumber(state.spendingLimits[category]),spent=currentMonthLimitUsage(category),over=spent>limit;return `<div class="limit-status-row ${over?'is-over-limit':''}"><div><strong>${escapeHtml(category)}</strong><small>${money(spent)} spent of ${money(limit)}</small></div><span class="limit-status-pill">${over?'Limit exceeded':'Within limit'}</span><div class="limit-progress"><span style="width:${Math.min(100,limit?spent/limit*100:0)}%"></span></div></div>`;});
+  const host=$('#limitStatusList');if(host)host.innerHTML=rows.join('')||'<p class="field-help">No monthly limits set yet. Add a limit above to start tracking one.</p>';
+}
+async function editGoal(id){
+  const goal=state.goals.find(g=>g.id===id);if(!goal)return;
+  const name=await appPrompt('Update the project name:',goal.name,'Edit project');if(name===null)return;if(!name.trim()){showToast('Project name cannot be empty.');return;}
+  const raw=await appPrompt('Update the target amount:',String(goal.target),'Edit project target','number');if(raw===null)return;const target=safeNumber(raw);if(!(target>0)){showToast('Enter a valid target amount.');return;}
+  const minor=await appDialog({title:'Project priority',message:'Choose the project group. Confirm = Minor project; Cancel = Main project.',confirmText:'Minor project',cancelText:'Main project'});
+  goal.name=name.trim().slice(0,45);goal.target=target;goal.optional=minor===true;await persist();render();showToast('Project updated.');
+}
+async function deleteGoal(id){
+  const goal=state.goals.find(g=>g.id===id);if(!goal)return;
+  if(safeNumber(goal.funded)>0){await appAlert(`“${goal.name}” still has ${money(goal.funded)} allocated. Withdraw or reallocate those funds before deleting this project.`, 'Project has funds');return;}
+  if(!await appConfirm(`Delete “${goal.name}”? Existing transaction history will remain in your activity ledger.`, 'Delete project'))return;
+  state.goals=state.goals.filter(g=>g.id!==id);await persist();render();showToast('Project deleted.');
+}
+async function maybeShowBackupReminder(){
+  const now=Date.now(),last=state.lastBackupAt?Date.parse(state.lastBackupAt):0,snooze=state.backupReminderSnoozedUntil?Date.parse(state.backupReminderSnoozedUntil):0;
+  const hasRecords=state.transactions.length>0||state.goals.some(g=>g.funded>0)||state.savingsBuckets.some(b=>b.balance>0);
+  const created=Date.parse(state.createdAt||new Date().toISOString());
+  const due=last?now-last>=30*86400000:(hasRecords?true:now-created>=30*86400000);
+  if(!due||snooze>now)return;
+  const choice=await appDialog({title:'Time to back up your tracker',message:'Your finance records are stored on this device. Download a full backup and copy it to Google Drive, email, or another safe location. This protects you if the phone is lost or replaced.',confirmText:'Back up now',cancelText:'Remind me in 7 days'});
+  if(choice===true)await exportJson();else{state.backupReminderSnoozedUntil=new Date(now+7*86400000).toISOString();await persist();}
 }
 
 
@@ -351,7 +424,7 @@ function renderEntryFields(preset={}){
   if(entryMode==='expense'){
     html=`<div class="field-grid">${field('Amount',`<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required value="${preset.amount||''}">`)}${field('Date',`<input name="date" type="date" value="${preset.date||localDate()}" required>`)}</div><div class="field-grid">${field('Category',`<select name="category" id="expenseCategory">${selectOptions(allCategories().map(c=>c.name),preset.category||'Transport')}</select>`)}${field('Food type',`<select name="subcategory" id="foodSubtype"><option value="Eat outside">Eat outside</option><option value="Cooked at home">Cooked at home</option><option value="Bought food / groceries">Bought food / groceries</option></select>`)}</div><div class="food-breakdown field-grid" id="foodBreakdown"><div class="field"><label>Eat outside</label><input name="foodOutside" id="foodOutside" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><div class="field"><label>Cooked at home</label><input name="foodHome" id="foodHome" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><div class="field full"><label>Bought food / groceries</label><input name="foodBought" id="foodBought" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div><p class="field-help full" id="foodTotalLabel">Combined food total: ₦0</p></div><label class="check-field"><input name="isStockUp" type="checkbox"> Mark as household / stock-up purchase</label>${field('Description (optional)',`<input name="description" maxlength="70" placeholder="What did you buy?">`,'full')}${field('Note (optional)',`<input name="note" maxlength="120" placeholder="Add a short note">`,'full')}<p class="field-help">Record what you spent. No need to choose which account or pool the money came from.</p>`;
   }else if(entryMode==='income'){
-    html=`<div class="field-grid">${field('Amount received',`<input name="amount" id="incomeAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 300000" required>`) }${field('Date received',`<input name="date" type="date" value="${localDate()}" required>`)}</div>${field('Note (optional)',`<input name="note" maxlength="120" placeholder="e.g. December income">`,'full')}<p class="field-help">Enter the total amount you received. You can decide later how much to spend, save or allocate to projects.</p>`;
+    html=`<div class="field-grid">${field('Amount received',`<input name="amount" id="incomeAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 300000" required>`) }${field('Date received',`<input name="date" type="date" value="${localDate()}" required>`)}</div><div class="field-grid">${field('Income type',`<select name="source" id="incomeSource"><option>Salary</option><option>Overtime</option><option>Allowance</option><option>Professional fee</option><option>Tips / gifts</option><option>Prop-firm payout</option><option>Other income</option></select>`)}${field('Description (optional)',`<input name="sourceDetail" id="incomeSourceDetail" maxlength="70" placeholder="e.g. customer tip, consultation fee">`)}</div>${field('Note (optional)',`<input name="note" maxlength="120" placeholder="e.g. December salary">`,'full')}<p class="field-help">Record salary, tips, professional fees, allowances or any other money received. Income source is for reporting only; it does not restrict how you use the money.</p>`;
   }else{
     html=`<div class="field-grid">${field('Move money to',`<select name="destinationType" id="destinationType"><option value="bucket">Savings bucket</option><option value="goal">A goal / project</option></select>`)}${field('Date',`<input name="date" type="date" value="${localDate()}" required>`)}</div><div class="field-grid" id="destinationRow">${field('Choose destination',`<select name="destinationId" id="destinationId"></select>`)}${field('Amount',`<input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required>`)}</div><div class="field-help" id="destinationHelp">Available to move: ${money(balances.available)}. This is a transfer, not an expense.</div>${field('Note (optional)',`<input name="note" maxlength="120" placeholder="e.g. Monthly savings">`,'full')}`;
   }
@@ -381,7 +454,7 @@ async function submitEntry(event){
   }else if(entryMode==='income'){
     if(!(amount>0))error='Enter the amount received.';
     if(error){$('#formError').textContent=error;return;}
-    addTransaction({kind:'income',amount,source:'Income',note,date});
+    const source=String(fd.get('source')||'Other income');const sourceDetail=String(fd.get('sourceDetail')||'').trim();addTransaction({kind:'income',amount,source,sourceDetail,note,date});
   }else{
     const type=fd.get('destinationType');const id=fd.get('destinationId');const obj=(type==='bucket'?state.savingsBuckets:state.goals).find(x=>x.id===id);
     if(!(amount>0))error='Enter an amount greater than zero.';
@@ -440,7 +513,7 @@ async function removeCustomCategory(index){
   if(!await appConfirm(`Remove the “${category.name}” category?`,'Remove category'))return;state.customCategories.splice(index,1);await persist();render();fillSettings();showToast('Category removed.');
 }
 function exportFile(filename,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function exportJson(){const payload={...state,exportedAt:new Date().toISOString(),app:'EL_FUEGO Wealth'};exportFile(`el-fuego-wealth-backup-${localDate()}.json`,JSON.stringify(payload,null,2),'application/json');showToast('Backup downloaded.');}
+async function exportJson(){state.lastBackupAt=new Date().toISOString();state.backupReminderSnoozedUntil=null;await persist();const payload={...state,exportedAt:new Date().toISOString(),app:'EL_FUEGO Wealth'};exportFile(`el-fuego-wealth-backup-${localDate()}.json`,JSON.stringify(payload,null,2),'application/json');if(activeView==='settings')fillSettings();showToast('Backup downloaded. Copy it somewhere safe outside this phone.');}
 function csvCell(value){const s=String(value??'');return `"${s.replace(/"/g,'""')}"`;}
 function exportCsv(){const headers=['Date','Type','Description','Category','Source','Amount','Funded from goal','Destination','Note'];const rows=[...state.transactions].sort((a,b)=>dateKey(a.date)-dateKey(b.date)).map(t=>[t.date,t.kind,titleFor(t),t.category||'',t.source||'',t.amount,t.fundedPart||'',t.destinationName||t.goalName||'',t.note||'']);const csv=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');exportFile(`el-fuego-wealth-transactions-${localDate()}.csv`,`\uFEFF${csv}`,'text/csv;charset=utf-8');showToast('CSV exported.');}
 function exportExpenseReportCsv(){
@@ -452,6 +525,8 @@ function exportExpenseReportCsv(){
   exportFile(`el-fuego-expense-report-${range.start}-to-${range.end}.csv`,`\uFEFF${csv}`,'text/csv;charset=utf-8');
   showToast('Detailed expense report downloaded.');
 }
+function exportIncomeReportCsv(){const range=reportRange();if(!range.valid)return;const rows=reportTransactions().filter(t=>t.kind==='income').map(t=>[t.date,t.source||'Other income',t.sourceDetail||'',t.amount,t.note||'']);const csv=[['Date','Income type','Description','Amount','Note'],...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');exportFile(`el-fuego-income-report-${range.start}-to-${range.end}.csv`,`\uFEFF${csv}`,'text/csv;charset=utf-8');showToast('Income report downloaded.');}
+function exportSavingsReportCsv(){const range=reportRange();if(!range.valid)return;const rows=reportTransactions().filter(t=>['allocate','withdraw','goalPurchase'].includes(t.kind)).map(t=>[t.date,t.kind,t.destinationName||t.goalName||'',t.amount,t.fundedPart||'',t.note||'']);const csv=[['Date','Activity','Destination','Amount','Funded amount','Note'],...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');exportFile(`el-fuego-savings-report-${range.start}-to-${range.end}.csv`,`\uFEFF${csv}`,'text/csv;charset=utf-8');showToast('Savings report downloaded.');}
 async function importJson(file){
   try{const parsed=JSON.parse(await file.text());if(!parsed||!Array.isArray(parsed.transactions)||!Array.isArray(parsed.goals)||!Array.isArray(parsed.savingsBuckets)||!parsed.profile)throw new Error('This file does not look like an EL_FUEGO Wealth backup.');
     if(!await appConfirm('Replace this device’s current workspace with the selected backup?','Restore backup'))return;
@@ -480,6 +555,8 @@ document.addEventListener('click',async event=>{
   const openButton=event.target.closest('[data-open]');if(openButton){openEntry(openButton.dataset.open,openButton.dataset.category?{category:openButton.dataset.category}:{});return;}
   const entryTab=event.target.closest('[data-entry]');if(entryTab){openEntry(entryTab.dataset.entry);return;}
   const deleteButton=event.target.closest('[data-delete]');if(deleteButton){await deleteTransaction(deleteButton.dataset.delete);return;}
+  const editGoalButton=event.target.closest('[data-edit-goal]');if(editGoalButton){await editGoal(editGoalButton.dataset.editGoal);return;}
+  const deleteGoalButton=event.target.closest('[data-delete-goal]');if(deleteGoalButton){await deleteGoal(deleteGoalButton.dataset.deleteGoal);return;}
   const fundButton=event.target.closest('[data-fund-goal]');if(fundButton){openEntry('allocate',{destinationType:'goal',destinationId:fundButton.dataset.fundGoal});$('#destinationType').value='goal';$('#destinationType').dispatchEvent(new Event('change'));$('#destinationId').value=fundButton.dataset.fundGoal;return;}
   const withdrawButton=event.target.closest('[data-withdraw]');if(withdrawButton){await withdrawBucket(withdrawButton.dataset.withdraw);return;}
   const removeCategory=event.target.closest('[data-remove-category]');if(removeCategory){await removeCustomCategory(Number(removeCategory.dataset.removeCategory));return;}
@@ -494,9 +571,10 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('#modalBa
 $('#entryForm').addEventListener('submit',submitEntry);
 $('#activitySearch').addEventListener('input',renderActivity);
 $('#activityFilters').addEventListener('click',event=>{const button=event.target.closest('[data-filter]');if(!button)return;currentFilter=button.dataset.filter;$$('.filter-pill').forEach(b=>b.classList.toggle('active',b===button));renderActivity();});
-$('#reportPeriod').addEventListener('change',renderReports);$('#reportStartDate').addEventListener('change',renderReports);$('#reportEndDate').addEventListener('change',renderReports);$('#exportExpenseReport').addEventListener('click',exportExpenseReportCsv);
+$('#reportPeriod').addEventListener('change',renderReports);$('#reportStartDate').addEventListener('change',renderReports);$('#reportEndDate').addEventListener('change',renderReports);$('#exportExpenseReport').addEventListener('click',exportExpenseReportCsv);$('#exportIncomeReport').addEventListener('click',exportIncomeReportCsv);$('#exportSavingsReport').addEventListener('click',exportSavingsReportCsv);$$('[data-report-tab]').forEach(button=>button.addEventListener('click',()=>setReportTab(button.dataset.reportTab)));
 $('#addGoalButton').addEventListener('click',addGoal);$('#addBucketButton').addEventListener('click',addBucket);$('#addCategoryButton').addEventListener('click',addCustomCategory);
 $('#profileForm').addEventListener('submit',async event=>{event.preventDefault();state.profile.name=$('#profileName').value.trim();state.profile.currency=$('#currencySelect').value;state.profile.baseSalary=Math.max(0,safeNumber($('#baseSalary').value));state.profile.overtimeRate=Math.max(0,safeNumber($('#overtimeRate').value));state.openingBalance=Math.max(0,safeNumber($('#openingBalance').value));await persist();render();showToast('Preferences saved.');});
+$('#limitsForm').addEventListener('submit',async event=>{event.preventDefault();const next={};$$('[data-limit-category]').forEach(input=>{const value=safeNumber(input.value);if(value>0)next[input.dataset.limitCategory]=value;});state.spendingLimits=next;await persist();fillSettings();renderHome();showToast('Monthly spending limits saved.');});
 $('#exportJson').addEventListener('click',exportJson);$('#exportCsv').addEventListener('click',exportCsv);$('#importJson').addEventListener('change',event=>{const file=event.target.files?.[0];if(file)importJson(file);});$('#resetData').addEventListener('click',resetData);
 
 function applyTheme(theme){
@@ -519,5 +597,6 @@ initTheme();
   if(!Array.isArray(state.goals))state.goals=structuredClone(DEFAULT_GOALS);
   if(!Array.isArray(state.savingsBuckets))state.savingsBuckets=structuredClone(DEFAULT_BUCKETS);
   render();enhanceSelects(document);
+  setTimeout(()=>maybeShowBackupReminder().catch(()=>{}),900);
   if('serviceWorker' in navigator && location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 })();

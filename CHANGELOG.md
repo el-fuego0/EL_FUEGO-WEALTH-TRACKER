@@ -44,3 +44,16 @@
 - Added cumulative expense analytics by category, percentage and record count, plus expandable purchase-level details and CSV export for the selected period.
 - Improved Food purchase descriptions in activity and detailed expense reports.
 - Advanced the service-worker cache version to v5.
+
+
+## v6 — Backup, spending limits and goal management
+- Added due monthly backup prompt and backup timestamp; reminder runs on app launch, with a seven-day snooze.
+- Added editable monthly soft limits for every standard/custom expense category with a pulsing over-limit status. Spending is never blocked.
+- Added edit/delete actions for goals; deletion is guarded while funds remain.
+- Clarified that weekly/monthly savings buckets are manually funded, not automated schedules.
+
+
+## v7 — In-app financial reporting
+- Added report navigation for Overview, Expenses, Income, and Savings.
+- Added income source classification for salary, tips/gifts, professional fees and other receipts.
+- Added detailed income and savings reports with optional CSV export.

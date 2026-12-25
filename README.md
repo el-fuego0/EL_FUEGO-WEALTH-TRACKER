@@ -76,3 +76,18 @@ When creating a project, choose whether it is a main project or a minor project.
 Insights now supports this week, last week, this month, last month, year-to-date, all recorded time and a custom date range. The detailed expense report shows each category's total, share and transaction count. Expand a category to review individual purchases, dates, notes and amounts. The report can be exported as a CSV for spreadsheet analysis. Allocations to savings and projects remain transfers and are not included in expense totals.
 
 The mobile navigation is a fixed five-column layout to keep the add button centred regardless of the active view. Settings are opened from a dedicated gear control. Transaction and confirmation dialogs are centrally aligned on mobile.
+
+
+## Refinement v6 additions
+- Monthly soft spending limits per expense category. Exceeding a limit shows a pulsing warning but never blocks a transaction.
+- Goal projects can be renamed, repriced, reclassified, and deleted when no funds remain. Funded projects must be withdrawn/reallocated before deletion to protect balances.
+- Full JSON backup reminder appears when the app is opened and a backup is due; dismissed reminders snooze for seven days. The reminder cannot run while the app is closed. Exported backups should be copied off-device (cloud drive/email/another device).
+- Savings buckets are manual allocations; weekly/monthly labels do not trigger automatic transfers.
+- New settings are included in JSON backups and preserve compatibility with existing workspace data.
+
+
+## Refinement v7
+- Insights now has in-app Overview, Expenses, Income, and Savings reports sharing the same week/month/year/custom date filter.
+- Income entries have explicit types including Salary, Overtime, Allowance, Professional fee, Tips / gifts, Prop-firm payout, and Other income, plus an optional description.
+- Income and savings reports can be viewed before optionally exporting CSV.
+- Savings reporting shows allocations, withdrawals, goal-funded purchases, and current held balances.
